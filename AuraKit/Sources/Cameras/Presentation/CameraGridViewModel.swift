@@ -15,7 +15,15 @@ public final class CameraGridViewModel {
         case failed(CamerasError)
     }
 
+    enum PreviewStatus: Equatable {
+        case still(Duration)
+        case connecting
+        case live
+        case unavailable
+    }
+
     public private(set) var state: State = .loading
+    public private(set) var previewMode: CameraPreviewMode = .automatic
     /// The activity Frigate is currently tracking, keyed by camera — empty when there is none or
     /// the (best-effort) fetch failed, so the grid still loads without badges.
     public private(set) var activity: [CameraName: CameraActivity] = [:]
@@ -32,17 +40,26 @@ public final class CameraGridViewModel {
 
     private let observeCameras: ObserveCameras
     private let observeDynamicCameraOrder: ObserveDynamicCameraOrder
+    private let observeCameraPreviewMode: ObserveCameraPreviewMode
+    private let saveCameraPreviewMode: SaveCameraPreviewMode
     private let getCameraActivity: GetCameraActivity
     private let observeCameraGroups: ObserveCameraGroups
     private let getTodayEventCounts: GetTodayEventCounts
     private let observeRecordingStorage: ObserveRecordingStorage
     private let imageLoader: any CameraImageLoading
+    private let streamProvider: any CameraStreamProviding
+    private let observePreviewConnections: @Sendable () -> AsyncStream<CameraPreviewConnection>
     private var observation: Task<Void, Never>?
     private var groupsObservation: Task<Void, Never>?
     private var storageObservation: Task<Void, Never>?
     private var dynamicOrderObservation: Task<Void, Never>?
     private var previews: [CameraName: Data] = [:]
     private var offlineCameras: Set<CameraName> = []
+    private var onscreenCameraIds: Set<CameraName> = []
+    private var previewConnection: CameraPreviewConnection = .limited
+    private var failedLivePreviews: Set<CameraName> = []
+    private var readyLivePreviews: Set<CameraName> = []
+    private var automaticRetryAfter: ContinuousClock.Instant?
     /// The user's "Follow Activity" preference. Seeded from the observation `load()` starts; the
     /// shipped default until it arrives, so the first frame matches the first frame of an install
     /// that never opened Settings.
@@ -51,19 +68,27 @@ public final class CameraGridViewModel {
     public init(
         observeCameras: ObserveCameras,
         observeDynamicCameraOrder: ObserveDynamicCameraOrder,
+        observeCameraPreviewMode: ObserveCameraPreviewMode,
+        saveCameraPreviewMode: SaveCameraPreviewMode,
         getCameraActivity: GetCameraActivity,
         observeCameraGroups: ObserveCameraGroups,
         getTodayEventCounts: GetTodayEventCounts,
         observeRecordingStorage: ObserveRecordingStorage,
-        imageLoader: any CameraImageLoading
+        imageLoader: any CameraImageLoading,
+        streamProvider: any CameraStreamProviding,
+        observePreviewConnections: @escaping @Sendable () -> AsyncStream<CameraPreviewConnection>
     ) {
         self.observeCameras = observeCameras
         self.observeDynamicCameraOrder = observeDynamicCameraOrder
+        self.observeCameraPreviewMode = observeCameraPreviewMode
+        self.saveCameraPreviewMode = saveCameraPreviewMode
         self.getCameraActivity = getCameraActivity
         self.observeCameraGroups = observeCameraGroups
         self.getTodayEventCounts = getTodayEventCounts
         self.observeRecordingStorage = observeRecordingStorage
         self.imageLoader = imageLoader
+        self.streamProvider = streamProvider
+        self.observePreviewConnections = observePreviewConnections
     }
 
     isolated deinit {
@@ -73,10 +98,9 @@ public final class CameraGridViewModel {
         dynamicOrderObservation?.cancel()
     }
 
-    /// Loaded cameras whose preview still failed to load — our one honest per-camera offline signal.
-    /// Narrowed to `visibleCameras`: the chips describe exactly the cameras the wall shows.
+    /// A failed still indicates an offline camera until live playback proves it can be reached.
     public var offlineCount: Int {
-        visibleCameras.filter { offlineCameras.contains($0.name) }.count
+        visibleCameras.filter { isOffline($0) }.count
     }
 
     /// The loaded cameras the selected group keeps — the full list when no group (or a stale one) is
@@ -113,6 +137,52 @@ public final class CameraGridViewModel {
     public var wallCameras: [Camera] {
         guard let heroCamera else { return visibleCameras }
         return [heroCamera] + visibleCameras.filter { $0.id != heroCamera.id }
+    }
+
+    var liveCameraIds: Set<CameraName> {
+        let candidates = livePreviewTargets.filter {
+            !$0.streamNames.isEmpty && !failedLivePreviews.contains($0.id)
+        }.map(\.id)
+        if previewMode == .automatic && effectivePreviewConnection == .strong {
+            var requested = readyLivePreviews.intersection(candidates)
+            if let next = candidates.first(where: { !requested.contains($0) }) {
+                requested.insert(next)
+            }
+            return requested
+        }
+        return Set(candidates)
+    }
+
+    private var livePreviewTargets: [Camera] {
+        switch previewMode {
+        case .live:
+            onscreenCameras
+        case .automatic where effectivePreviewConnection == .strong:
+            onscreenCameras
+        case .automatic where effectivePreviewConnection == .moderate:
+            Array(onscreenCameras.lazy.filter {
+                !$0.streamNames.isEmpty && !self.failedLivePreviews.contains($0.id)
+            }.prefix(1))
+        case .automatic, .everySecond, .everyTwoSeconds:
+            []
+        }
+    }
+
+    var previewRefreshInterval: Duration {
+        switch previewMode {
+        case .everySecond: .seconds(1)
+        case .automatic where previewConnection != .limited: .seconds(1)
+        case .automatic, .live, .everyTwoSeconds: .seconds(2)
+        }
+    }
+
+    private var onscreenCameras: [Camera] {
+        wallCameras.filter { onscreenCameraIds.contains($0.id) }
+    }
+
+    private var effectivePreviewConnection: CameraPreviewConnection {
+        if previewConnection == .strong && automaticRetryAfter != nil { return .moderate }
+        return previewConnection
     }
 
     /// The single most significant thing happening now (the chip row's activity chip): an alert
@@ -220,6 +290,136 @@ public final class CameraGridViewModel {
         await refreshContent(for: cameras)
     }
 
+    func selectPreviewMode(_ mode: CameraPreviewMode) {
+        applyPreviewMode(mode)
+        saveCameraPreviewMode.execute(mode)
+    }
+
+    private func applyPreviewMode(_ mode: CameraPreviewMode) {
+        previewMode = mode
+        failedLivePreviews.removeAll()
+        automaticRetryAfter = nil
+        readyLivePreviews.formIntersection(liveCameraIds)
+    }
+
+    func updatePreviewEnvironment(visibleCameraIds: Set<CameraName>, connection: CameraPreviewConnection) {
+        if previewConnection != connection && previewMode == .automatic {
+            failedLivePreviews.removeAll()
+            automaticRetryAfter = nil
+        }
+        onscreenCameraIds = visibleCameraIds
+        previewConnection = connection
+        readyLivePreviews.formIntersection(liveCameraIds)
+    }
+
+    func setPreviewVisibility(_ isVisible: Bool, for cameraId: CameraName) {
+        var ids = onscreenCameraIds
+        if isVisible {
+            ids.insert(cameraId)
+        } else {
+            ids.remove(cameraId)
+        }
+        updatePreviewEnvironment(visibleCameraIds: ids, connection: previewConnection)
+    }
+
+    func updatePreviewConnection(_ connection: CameraPreviewConnection) {
+        updatePreviewEnvironment(visibleCameraIds: onscreenCameraIds, connection: connection)
+    }
+
+    func monitorWall() async {
+        async let connection: Void = monitorPreviewConnection()
+        async let mode: Void = monitorPreviewMode()
+        async let activity: Void = pollActivity()
+        async let fastStills: Void = pollPreviews(every: .seconds(1))
+        async let slowStills: Void = pollPreviews(every: .seconds(2))
+        _ = await (connection, mode, activity, fastStills, slowStills)
+    }
+
+    private func monitorPreviewConnection() async {
+        for await connection in observePreviewConnections() {
+            updatePreviewConnection(connection)
+        }
+    }
+
+    private func monitorPreviewMode() async {
+        for await mode in observeCameraPreviewMode.execute() where mode != previewMode {
+            applyPreviewMode(mode)
+        }
+    }
+
+    func reportLivePreviewReady(for cameraId: CameraName) {
+        guard liveCameraIds.contains(cameraId) else { return }
+        readyLivePreviews.insert(cameraId)
+    }
+
+    func reportLivePreviewBuffering(for cameraId: CameraName) {
+        guard readyLivePreviews.remove(cameraId) != nil,
+              previewMode == .automatic, previewConnection == .strong else { return }
+        automaticRetryAfter = .now.advanced(by: .seconds(12))
+        readyLivePreviews.formIntersection(liveCameraIds)
+    }
+
+    func reportLivePreviewStopped(for cameraId: CameraName) {
+        readyLivePreviews.remove(cameraId)
+    }
+
+    func reportLivePreviewFailure(for cameraId: CameraName) {
+        guard liveCameraIds.contains(cameraId) else { return }
+        failedLivePreviews.insert(cameraId)
+        readyLivePreviews.remove(cameraId)
+    }
+
+    func previewStatus(for camera: Camera) -> PreviewStatus {
+        if failedLivePreviews.contains(camera.id)
+            || (camera.streamNames.isEmpty && livePreviewTargets.contains(camera)) {
+            return .unavailable
+        }
+        guard liveCameraIds.contains(camera.id) else { return .still(previewRefreshInterval) }
+        return readyLivePreviews.contains(camera.id) ? .live : .connecting
+    }
+
+    func livePreviewSource(for camera: Camera) -> CameraStreamSource? {
+        guard liveCameraIds.contains(camera.id) else { return nil }
+        return streamProvider.streamSource(for: camera)
+    }
+
+    private func pollActivity() async {
+        while !Task.isCancelled {
+            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+            await refreshActivity()
+        }
+    }
+
+    private func pollPreviews(every interval: Duration) async {
+        while !Task.isCancelled {
+            do { try await Task.sleep(for: interval) } catch { return }
+            await refreshVisiblePreviews(every: interval)
+        }
+    }
+
+    private func refreshVisiblePreviews(every interval: Duration) async {
+        if let retryAfter = automaticRetryAfter, retryAfter <= .now,
+           !readyLivePreviews.isDisjoint(with: liveCameraIds) {
+            automaticRetryAfter = nil
+        }
+        let cameras = onscreenCameras.filter { camera in
+            switch previewStatus(for: camera) {
+            case .still(let cadence): cadence == interval
+            case .connecting: previewRefreshInterval == interval
+            case .unavailable: interval == .seconds(2)
+            case .live: false
+            }
+        }
+        await loadPreviews(for: cameras)
+    }
+
+    private func refreshActivity() async {
+        guard case .loaded = state else { return }
+        let refreshedActivity = (try? await getCameraActivity.execute()) ?? [:]
+        guard !Task.isCancelled else { return }
+        activity = refreshedActivity
+    }
+
     public func activity(for camera: Camera) -> CameraActivity? {
         activity[camera.name]
     }
@@ -228,15 +428,15 @@ public final class CameraGridViewModel {
         previews[camera.name]
     }
 
-    /// Whether the grid saw this camera's preview still fail to load.
     public func isOffline(_ camera: Camera) -> Bool {
-        offlineCameras.contains(camera.name)
+        offlineCameras.contains(camera.name) && previewStatus(for: camera) != .live
     }
 
     private func refreshContent(for cameras: [Camera]) async {
         // Best-effort: a missing badge must never fail the grid.
-        activity = (try? await getCameraActivity.execute()) ?? [:]
-        await loadPreviews(for: cameras)
+        async let activity: Void = refreshActivity()
+        async let previews: Void = loadPreviews(for: cameras)
+        _ = await (activity, previews)
     }
 
     /// The grid's chrome — filter chips + the summary card. Every piece is best-effort: a slot that
@@ -313,6 +513,7 @@ public final class CameraGridViewModel {
                 }
             }
             for await (name, data) in group {
+                guard !Task.isCancelled else { return }
                 if let data {
                     previews[name] = data
                     offlineCameras.remove(name)

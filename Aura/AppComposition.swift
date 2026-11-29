@@ -30,7 +30,7 @@ final class AppComposition {
     private let configHttpClient = UrlSessionHttpClient(waitsForConnectivity: true)
     private let downloadClient: any HttpDownloadClient
     let appIconViewModel: AppIconViewModel?
-    private let networkPaths: any NetworkPathObserving = SystemNetworkPathObserver()
+    private let networkPaths = SystemNetworkPathObserver()
     /// One per connection, held here rather than built in `RootView.body`: a transfer must survive
     /// leaving the Exports tab, and a view model rebuilt on every body pass would lose it.
     private var downloadCenters: [String: DownloadCenter] = [:]
@@ -127,6 +127,8 @@ final class AppComposition {
         return CameraGridViewModel(
             observeCameras: observeCameras(configProvider: configProvider),
             observeDynamicCameraOrder: ObserveDynamicCameraOrder(repository: settingsRepository),
+            observeCameraPreviewMode: ObserveCameraPreviewMode(repository: settingsRepository),
+            saveCameraPreviewMode: SaveCameraPreviewMode(repository: settingsRepository),
             getCameraActivity: GetCameraActivity(
                 repository: FrigateCameraActivityRepository(config: config, httpClient: httpClient, now: { Date() })
             ),
@@ -142,7 +144,9 @@ final class AppComposition {
                     config: config, httpClient: httpClient, configProvider: configProvider
                 )
             ),
-            imageLoader: FrigateCameraImageLoader(config: config, httpClient: httpClient)
+            imageLoader: FrigateCameraImageLoader(config: config, httpClient: httpClient),
+            streamProvider: FrigateCameraStreamProvider(config: config, go2rtcBaseUrl: server.liveBaseUrl),
+            observePreviewConnections: { [networkPaths] in networkPaths.cameraPreviewConnections() }
         )
     }
 

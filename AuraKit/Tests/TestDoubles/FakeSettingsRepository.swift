@@ -4,6 +4,8 @@ import SettingsDomain
 /// In-memory settings store: loads return whatever was configured (or last saved), saves
 /// overwrite it — so round-trip tests and pre-seeded screens use the same fake.
 public final class FakeSettingsRepository: SettingsRepository, @unchecked Sendable {
+    public private(set) var savedCameraPreviewMode: CameraPreviewMode = .automatic
+    private var previewModeContinuations: [AsyncStream<CameraPreviewMode>.Continuation] = []
     public var savedConnection: ConnectionSettings?
     public var savedTheme: ThemePreference
     public var savedAppIconSettings: AppIconSettings?
@@ -48,6 +50,18 @@ public final class FakeSettingsRepository: SettingsRepository, @unchecked Sendab
         AsyncStream { continuation in
             continuation.yield(savedDynamicCameraOrder)
             dynamicOrderContinuations.append(continuation)
+        }
+    }
+
+    public func saveCameraPreviewMode(_ mode: CameraPreviewMode) {
+        savedCameraPreviewMode = mode
+        for continuation in previewModeContinuations { continuation.yield(mode) }
+    }
+
+    public func observeCameraPreviewMode() -> AsyncStream<CameraPreviewMode> {
+        AsyncStream { continuation in
+            continuation.yield(savedCameraPreviewMode)
+            previewModeContinuations.append(continuation)
         }
     }
 }

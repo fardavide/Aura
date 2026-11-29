@@ -1,28 +1,37 @@
 import SwiftUI
 
 import CamerasDomain
+import CamerasEntities
 import CommonDesign
 import CommonPlayer
 
-/// A live camera tile: the preview still under a calm set of overlays — a LIVE marker, the camera
-/// name over a bottom scrim, and (when Frigate is tracking something) an activity badge. A camera
-/// the grid has seen go offline shows an offline treatment instead. It never animates, so the grid
-/// stays still and the snapshot tests are deterministic; the offline decision is the grid's (it
-/// tracks which stills fail), not this view's, so it doesn't hinge on an async load settling.
+/// A still stays behind the video so the tile can keep showing a picture while live playback loads.
 struct CameraTileView: View {
     let camera: Camera
     let activity: CameraActivity?
     let isOffline: Bool
     let imageData: Data?
     let style: Style
+    let previewStatus: CameraGridViewModel.PreviewStatus
+    var liveSource: CameraStreamSource? = nil
+    var onPlaybackStateChange: (LivePlayerModel.State) -> Void = { _ in }
 
     @State private var image: Image?
 
     var body: some View {
         Color.auroraNoFootage
             .overlay {
-                if !isOffline, let image {
+                if let image, !isOffline || liveSource != nil {
                     image.resizable().scaledToFill()
+                }
+            }
+            .overlay {
+                if let liveSource {
+                    LivePreviewVideoView(
+                        url: liveSource.url, headers: liveSource.headers,
+                        onPlaybackStateChange: onPlaybackStateChange
+                    )
+                    .id(liveSource.url)
                 }
             }
             .clipped()
@@ -34,10 +43,15 @@ struct CameraTileView: View {
     }
 
     @ViewBuilder private var overlay: some View {
-        if isOffline {
+        if isOffline && liveSource == nil {
             OfflineTileOverlay(name: displayName, style: style)
+                .overlay(alignment: .topLeading) {
+                    if previewStatus == .unavailable {
+                        PreviewStatusPill(status: previewStatus).padding(style == .hero ? 12 : 10)
+                    }
+                }
         } else {
-            LiveTileOverlay(name: displayName, activity: activity, style: style)
+            LiveTileOverlay(name: displayName, activity: activity, style: style, previewStatus: previewStatus)
         }
     }
 
@@ -79,10 +93,11 @@ private struct LiveTileOverlay: View {
     let name: String
     let activity: CameraActivity?
     let style: CameraTileView.Style
+    let previewStatus: CameraGridViewModel.PreviewStatus
 
     var body: some View {
         LinearGradient(colors: [.black.opacity(0.78), .clear], startPoint: .bottom, endPoint: .center)
-            .overlay(alignment: .topLeading) { AuroraLivePill(style: .glass).padding(padding) }
+            .overlay(alignment: .topLeading) { PreviewStatusPill(status: previewStatus).padding(padding) }
             .overlay(alignment: .bottomLeading) {
                 TileName(name: name, style: style).foregroundStyle(.white).padding(padding)
             }
@@ -95,6 +110,39 @@ private struct LiveTileOverlay: View {
         switch style {
         case .hero: 12
         case .tile: 10
+        }
+    }
+}
+
+private struct PreviewStatusPill: View {
+    let status: CameraGridViewModel.PreviewStatus
+
+    var body: some View {
+        if status == .live {
+            AuroraLivePill(style: .glass)
+        } else {
+            VStack(alignment: .leading, spacing: 1) {
+                switch status {
+                case .still(let interval):
+                    Text(interval == .seconds(1) ? "1 s preview" : "2 s preview")
+                case .connecting:
+                    Text("Connecting…")
+                case .unavailable:
+                    Text("Live unavailable")
+                    Text("2 s preview")
+                case .live:
+                    EmptyView()
+                }
+            }
+            .auroraText(.captionEmphasis)
+            .lineLimit(1)
+            .minimumScaleFactor(0.7)
+            .foregroundStyle(.white)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(Color.auroraVideoChipFill, in: Capsule())
+            .overlay { Capsule().strokeBorder(.auroraVideoChipBorder, lineWidth: 1) }
+            .accessibilityElement(children: .combine)
         }
     }
 }

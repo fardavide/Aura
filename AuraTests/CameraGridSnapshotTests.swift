@@ -118,12 +118,15 @@ private func cameraGridScreen(
     storage: RecordingStorage? = nil,
     selectedGroup: String? = nil
 ) async -> some View {
+    let settings = FakeSettingsRepository()
     let viewModel = CameraGridViewModel(
         observeCameras: ObserveCameras(
             getCameras: GetCameras(repository: FakeCamerasRepository(cameras)),
-            observeCameraOrder: ObserveCameraOrder(repository: FakeSettingsRepository())
+            observeCameraOrder: ObserveCameraOrder(repository: settings)
         ),
-        observeDynamicCameraOrder: ObserveDynamicCameraOrder(repository: FakeSettingsRepository()),
+        observeDynamicCameraOrder: ObserveDynamicCameraOrder(repository: settings),
+        observeCameraPreviewMode: ObserveCameraPreviewMode(repository: settings),
+        saveCameraPreviewMode: SaveCameraPreviewMode(repository: settings),
         getCameraActivity: GetCameraActivity(repository: FakeCameraActivityRepository(.success(activity))),
         observeCameraGroups: ObserveCameraGroups(repository: FakeCameraGroupsRepository(groups)),
         getTodayEventCounts: GetTodayEventCounts(
@@ -132,7 +135,9 @@ private func cameraGridScreen(
         observeRecordingStorage: ObserveRecordingStorage(
             repository: FakeRecordingStorageRepository(storage)
         ),
-        imageLoader: FakeCameraImageLoader(image: reachable ? Data([0x01]) : nil)
+        imageLoader: FakeCameraImageLoader(image: reachable ? Data([0x01]) : nil),
+        streamProvider: FakeCameraStreamProvider(),
+        observePreviewConnections: { AsyncStream { $0.finish() } }
     )
     await viewModel.load()
     viewModel.selectGroup(selectedGroup)

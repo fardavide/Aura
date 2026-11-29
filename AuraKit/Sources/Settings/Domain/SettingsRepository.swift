@@ -15,4 +15,6 @@ public protocol SettingsRepository: Sendable {
     func loadDynamicCameraOrder() -> Bool
     func saveDynamicCameraOrder(_ isEnabled: Bool)
     func observeDynamicCameraOrder() -> AsyncStream<Bool>
+    func saveCameraPreviewMode(_ mode: CameraPreviewMode)
+    func observeCameraPreviewMode() -> AsyncStream<CameraPreviewMode>
 }

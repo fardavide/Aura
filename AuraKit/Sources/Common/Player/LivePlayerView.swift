@@ -11,16 +11,31 @@ import AppKit
 /// `scaleEffect` scales only the video pixels; the overlay controls are siblings that never scale.
 /// PiP is wired to the layer via the shared `LivePlayerModel`.
 struct LivePlayerView {
+    enum Presentation {
+        case detail
+        case preview
+    }
+
     let model: LivePlayerModel
+    var presentation: Presentation = .detail
+
+    @MainActor private func configure(_ layer: AVPlayerLayer) {
+        layer.player = model.player
+        switch presentation {
+        case .detail:
+            layer.videoGravity = .resizeAspect
+            model.attach(playerLayer: layer)
+        case .preview:
+            layer.videoGravity = .resizeAspectFill
+        }
+    }
 }
 
 #if os(iOS)
 extension LivePlayerView: UIViewRepresentable {
     func makeUIView(context: Context) -> PlayerLayerHostView {
         let view = PlayerLayerHostView()
-        view.playerLayer.player = model.player
-        view.playerLayer.videoGravity = .resizeAspect
-        model.attach(playerLayer: view.playerLayer)
+        configure(view.playerLayer)
         return view
     }
 
@@ -42,9 +57,7 @@ final class PlayerLayerHostView: UIView {
 extension LivePlayerView: NSViewRepresentable {
     func makeNSView(context: Context) -> PlayerLayerHostView {
         let view = PlayerLayerHostView()
-        view.playerLayer.player = model.player
-        view.playerLayer.videoGravity = .resizeAspect
-        model.attach(playerLayer: view.playerLayer)
+        configure(view.playerLayer)
         return view
     }
 

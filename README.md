@@ -45,6 +45,9 @@ CI builds both platforms and runs the tests on every push/PR to `main`.
 
 ## Changelog
 
+### 0.10.0 — 2026-11-29
+- **Choose how camera previews update.** Auto uses live video when conditions allow. Pick Live to try every visible camera, or refresh stills every second or every two seconds. A camera with an unavailable stream falls back to a still preview.
+
 ### 0.9.3 — 2026-11-21
 - **Set up your server with either address.** Enter a local address, a remote address, or both. Live streaming and authentication are on the same screen, and **Save** starts the first connection.
 
