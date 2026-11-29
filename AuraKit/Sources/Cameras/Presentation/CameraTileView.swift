@@ -124,12 +124,12 @@ private struct PreviewStatusPill: View {
             VStack(alignment: .leading, spacing: 1) {
                 switch status {
                 case .still(let interval):
-                    Text(interval == .seconds(1) ? "1 s preview" : "2 s preview")
+                    Text(interval == CameraGridViewModel.fastPreviewInterval ? "0.5 s preview" : "2 s preview")
                 case .connecting:
                     Text("Connecting…")
                 case .unavailable:
                     Text("Live unavailable")
-                    Text("2 s preview")
+                    Text("0.5 s preview")
                 case .live:
                     EmptyView()
                 }

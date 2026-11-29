@@ -8,6 +8,8 @@ import SettingsDomain
 @Observable
 @MainActor
 public final class CameraGridViewModel {
+    static let fastPreviewInterval = Duration.milliseconds(500)
+
     public enum State: Equatable {
         case loading
         case loaded([Camera])
@@ -163,15 +165,15 @@ public final class CameraGridViewModel {
             Array(onscreenCameras.lazy.filter {
                 !$0.streamNames.isEmpty && !self.failedLivePreviews.contains($0.id)
             }.prefix(1))
-        case .automatic, .everySecond, .everyTwoSeconds:
+        case .automatic, .everyHalfSecond, .everyTwoSeconds:
             []
         }
     }
 
     var previewRefreshInterval: Duration {
         switch previewMode {
-        case .everySecond: .seconds(1)
-        case .automatic where previewConnection != .limited: .seconds(1)
+        case .everyHalfSecond: Self.fastPreviewInterval
+        case .automatic where previewConnection != .limited: Self.fastPreviewInterval
         case .automatic, .live, .everyTwoSeconds: .seconds(2)
         }
     }
@@ -330,7 +332,7 @@ public final class CameraGridViewModel {
         async let connection: Void = monitorPreviewConnection()
         async let mode: Void = monitorPreviewMode()
         async let activity: Void = pollActivity()
-        async let fastStills: Void = pollPreviews(every: .seconds(1))
+        async let fastStills: Void = pollPreviews(every: Self.fastPreviewInterval)
         async let slowStills: Void = pollPreviews(every: .seconds(2))
         _ = await (connection, mode, activity, fastStills, slowStills)
     }
@@ -397,7 +399,7 @@ public final class CameraGridViewModel {
         }
     }
 
-    private func refreshVisiblePreviews(every interval: Duration) async {
+    func refreshVisiblePreviews(every interval: Duration) async {
         if let retryAfter = automaticRetryAfter, retryAfter <= .now,
            !readyLivePreviews.isDisjoint(with: liveCameraIds) {
             automaticRetryAfter = nil
@@ -406,7 +408,7 @@ public final class CameraGridViewModel {
             switch previewStatus(for: camera) {
             case .still(let cadence): cadence == interval
             case .connecting: previewRefreshInterval == interval
-            case .unavailable: interval == .seconds(2)
+            case .unavailable: interval == Self.fastPreviewInterval
             case .live: false
             }
         }

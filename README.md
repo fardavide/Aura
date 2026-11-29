@@ -45,6 +45,9 @@ CI builds both platforms and runs the tests on every push/PR to `main`.
 
 ## Changelog
 
+### 0.10.1 — 2026-11-29
+- **Faster camera previews.** Choose half-second stills in Cameras. When a live preview is unavailable, that tile switches to half-second stills.
+
 ### 0.10.0 — 2026-11-29
 - **Choose how camera previews update.** Auto uses live video when conditions allow. Pick Live to try every visible camera, or refresh stills every second or every two seconds. A camera with an unavailable stream falls back to a still preview.
 
