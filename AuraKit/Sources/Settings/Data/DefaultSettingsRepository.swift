@@ -12,6 +12,7 @@ public struct DefaultSettingsRepository: SettingsRepository, @unchecked Sendable
     private let keychain: any KeychainStore
     private let cameraOrderObservers = PreferenceObservers<[CameraName]>()
     private let dynamicCameraOrderObservers = PreferenceObservers<Bool>()
+    private let cameraPreviewModeObservers = PreferenceObservers<CameraPreviewMode>()
 
     public init(defaults: UserDefaults = .standard, keychain: any KeychainStore) {
         self.defaults = defaults
@@ -98,6 +99,21 @@ public struct DefaultSettingsRepository: SettingsRepository, @unchecked Sendable
             continuation.onTermination = { [dynamicCameraOrderObservers] _ in
                 dynamicCameraOrderObservers.remove(id)
             }
+        }
+    }
+
+    public func saveCameraPreviewMode(_ mode: CameraPreviewMode) {
+        defaults.set(mode.rawValue, forKey: Keys.cameraPreviewMode)
+        cameraPreviewModeObservers.yield(mode)
+    }
+
+    public func observeCameraPreviewMode() -> AsyncStream<CameraPreviewMode> {
+        AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
+            let id = cameraPreviewModeObservers.register(continuation) {
+                defaults.string(forKey: Keys.cameraPreviewMode).flatMap(CameraPreviewMode.init(rawValue:))
+                    ?? .automatic
+            }
+            continuation.onTermination = { [cameraPreviewModeObservers] _ in cameraPreviewModeObservers.remove(id) }
         }
     }
 
@@ -216,4 +232,5 @@ private enum Keys {
     static let usesSeasonalIcons = "appIcon.usesSeasonalIcons"
     static let cameraOrder = "cameraOrder"
     static let dynamicCameraOrder = "dynamicCameraOrder"
+    static let cameraPreviewMode = "cameraPreviewMode"
 }

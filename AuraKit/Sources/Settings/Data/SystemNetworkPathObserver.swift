@@ -38,6 +38,30 @@ public struct SystemNetworkPathObserver: NetworkPathObserving {
         }
     }
 
+    /// Seeds the wall's streaming policy with the system's link estimate and Low Data Mode.
+    public func cameraPreviewConnections() -> AsyncStream<CameraPreviewConnection> {
+        AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
+            let monitor = NWPathMonitor()
+            monitor.pathUpdateHandler = { path in
+                let connection: CameraPreviewConnection
+                if path.status != .satisfied || path.isConstrained {
+                    connection = .limited
+                } else {
+                    switch path.linkQuality {
+                    case .minimal: connection = .limited
+                    case .moderate: connection = .moderate
+                    case .good: connection = .strong
+                    case .unknown: connection = path.isExpensive ? .moderate : .strong
+                    @unknown default: connection = .moderate
+                    }
+                }
+                continuation.yield(connection)
+            }
+            continuation.onTermination = { _ in monitor.cancel() }
+            monitor.start(queue: DispatchQueue(label: "fardavide.Aura.preview-network-path"))
+        }
+    }
+
     /// The interfaces that can carry a home-LAN address. Cellular is deliberately absent — that is
     /// the case the whole check exists to answer "no" to, instantly.
     private static let localInterfaces: [NWInterface.InterfaceType] = [.wifi, .wiredEthernet]

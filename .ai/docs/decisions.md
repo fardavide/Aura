@@ -2448,3 +2448,18 @@ Live uses the camera wall's recent snapshots and follows the saved camera order.
 the recording preview path for the hour containing the playhead, with a two-second tolerance.
 Choosing a camera replaces playback in place. The menu is hidden during clip editing or
 processing so switching cannot discard the clip in progress.
+
+## Camera wall preview modes
+
+The preview menu stores Auto, Live, or a fixed still cadence per device. Auto uses the system path
+estimate and Low Data Mode as an initial budget, with playback feedback deciding how far the wall
+can expand. On a strong path, start with the lead camera and admit one more stream after the
+current attempt plays steadily. A buffering stream reduces the wall to the lead camera while
+playback recovers. The moderate budget keeps the lead live and fetches one-second stills.
+The limited budget fetches two-second stills.
+
+Explicit Live requests all visible cameras even on a constrained path. An unavailable stream falls
+back individually to a two-second still with a status badge. The wall uses the same configured
+live transport as camera detail, muted and without Picture-in-Picture. It releases players when
+tiles scroll out of view, when opening a camera, and when the app goes to the background.
+The stills and activity badges refresh on independent schedules.

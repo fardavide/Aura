@@ -54,7 +54,8 @@ struct CameraWallPreviewLayoutTests {
                 ForEach(cameras.indices, id: \.self) { [self] index in
                     CameraTileView(
                         camera: cameras[index], activity: nil, isOffline: false, imageData: preview,
-                        style: index == 0 ? .hero : .tile
+                        style: index == 0 ? .hero : .tile,
+                        previewStatus: .still(.seconds(2))
                     )
                     .onGeometryChange(for: CGRect.self) { $0.frame(in: .named("camera-wall-host")) } action: {
                         self.frames[index] = $0

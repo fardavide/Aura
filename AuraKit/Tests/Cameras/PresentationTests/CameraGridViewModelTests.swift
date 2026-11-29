@@ -191,6 +191,140 @@ struct CameraGridViewModelTests {
         #expect(sut.previewImage(for: enabledCamera("driveway")) == Data([0x02]))
     }
 
+    // MARK: Preview mode
+
+    @Test func `given a limited connection when selecting Live then every onscreen camera is requested`() async {
+        // given
+        let cameras = ["front_door", "driveway", "garden"].map { name in
+            Camera(name: CameraName(name), friendlyName: nil, isEnabled: true, streamNames: [name])
+        }
+        let visibleCameraIds: Set<CameraName> = [CameraName("front_door"), CameraName("driveway")]
+        let sut = makeViewModel(.success(cameras))
+        await sut.load()
+        sut.updatePreviewEnvironment(visibleCameraIds: visibleCameraIds, connection: .limited)
+
+        // when
+        sut.selectPreviewMode(.live)
+
+        // then
+        #expect(sut.liveCameraIds == visibleCameraIds)
+    }
+
+    @Test func `given manual Live on a limited connection when a stream fails then only that camera falls back`() async {
+        // given
+        let backyard = Camera(name: CameraName("backyard"), friendlyName: nil, isEnabled: true, streamNames: ["backyard"])
+        let garage = Camera(name: CameraName("garage"), friendlyName: nil, isEnabled: true, streamNames: ["garage"])
+        let sut = makeViewModel(.success([backyard, garage]))
+        await sut.load()
+        sut.updatePreviewEnvironment(visibleCameraIds: [backyard.id, garage.id], connection: .limited)
+        sut.selectPreviewMode(.live)
+
+        // when
+        sut.reportLivePreviewFailure(for: garage.id)
+
+        // then
+        #expect(sut.liveCameraIds == [backyard.id])
+        #expect(sut.previewStatus(for: garage) == .unavailable)
+    }
+
+    @Test func `given a failed still when its live stream is ready then the camera is not counted offline`() async {
+        // given
+        let camera = Camera(name: CameraName("garage"), friendlyName: nil, isEnabled: true, streamNames: ["garage"])
+        let sut = makeViewModel(
+            repository: FakeCamerasRepository(.success([camera])),
+            imageLoader: FakeCameraImageLoader(image: nil)
+        )
+        await sut.load()
+        sut.updatePreviewEnvironment(visibleCameraIds: [camera.id], connection: .limited)
+        sut.selectPreviewMode(.live)
+
+        // when
+        sut.reportLivePreviewReady(for: camera.id)
+
+        // then
+        #expect(sut.offlineCount == 0)
+    }
+
+    @Test(arguments: [
+        (CameraPreviewConnection.limited, Set<CameraName>(), Duration.seconds(2)),
+        (.moderate, Set([CameraName("backyard")]), .seconds(1)),
+        (.strong, Set([CameraName("backyard")]), .seconds(1)),
+    ])
+    func `given Auto when the connection is assessed then the initial live requests and still cadence follow it`(
+        expected: (connection: CameraPreviewConnection, liveCameraIds: Set<CameraName>, refreshInterval: Duration)
+    ) async {
+        // given
+        let cameras = ["backyard", "driveway", "garage"].map { name in
+            Camera(name: CameraName(name), friendlyName: nil, isEnabled: true, streamNames: [name])
+        }
+        let sut = makeViewModel(.success(cameras))
+        await sut.load()
+        sut.selectPreviewMode(.automatic)
+
+        // when
+        sut.updatePreviewEnvironment(visibleCameraIds: Set(cameras.map(\.id)), connection: expected.connection)
+
+        // then
+        #expect(sut.liveCameraIds == expected.liveCameraIds)
+        #expect(sut.previewRefreshInterval == expected.refreshInterval)
+    }
+
+    @Test func `given Auto on a strong connection when the lead stream is ready then only the next stream is admitted`() async {
+        // given
+        let cameras = ["backyard", "driveway", "garage"].map { name in
+            Camera(name: CameraName(name), friendlyName: nil, isEnabled: true, streamNames: [name])
+        }
+        let sut = makeViewModel(.success(cameras))
+        await sut.load()
+        sut.selectPreviewMode(.automatic)
+        sut.updatePreviewEnvironment(visibleCameraIds: Set(cameras.map(\.id)), connection: .strong)
+
+        // when
+        sut.reportLivePreviewReady(for: CameraName("backyard"))
+
+        // then
+        #expect(sut.liveCameraIds == [CameraName("backyard"), CameraName("driveway")])
+    }
+
+    @Test func `given Auto on a strong connection when a secondary stream starts buffering then only the lead stays live`() async {
+        // given
+        let cameras = ["backyard", "driveway", "garage"].map { name in
+            Camera(name: CameraName(name), friendlyName: nil, isEnabled: true, streamNames: [name])
+        }
+        let sut = makeViewModel(.success(cameras))
+        await sut.load()
+        sut.selectPreviewMode(.automatic)
+        sut.updatePreviewEnvironment(visibleCameraIds: Set(cameras.map(\.id)), connection: .strong)
+        sut.reportLivePreviewReady(for: CameraName("backyard"))
+        sut.reportLivePreviewReady(for: CameraName("driveway"))
+
+        // when
+        sut.reportLivePreviewBuffering(for: CameraName("driveway"))
+
+        // then
+        #expect(sut.liveCameraIds == [CameraName("backyard")])
+    }
+
+    @Test func `given Auto backed off after a lead stream stalled when that stream fails then the next camera is requested`() async {
+        // given
+        let cameras = ["backyard", "driveway", "garage"].map { name in
+            Camera(name: CameraName(name), friendlyName: nil, isEnabled: true, streamNames: [name])
+        }
+        let sut = makeViewModel(.success(cameras))
+        await sut.load()
+        sut.selectPreviewMode(.automatic)
+        sut.updatePreviewEnvironment(visibleCameraIds: Set(cameras.map(\.id)), connection: .strong)
+        sut.reportLivePreviewReady(for: CameraName("backyard"))
+        sut.reportLivePreviewReady(for: CameraName("driveway"))
+        sut.reportLivePreviewBuffering(for: CameraName("backyard"))
+
+        // when
+        sut.reportLivePreviewFailure(for: CameraName("backyard"))
+
+        // then
+        #expect(sut.liveCameraIds == [CameraName("driveway")])
+    }
+
     // MARK: Groups & filtering
 
     @Test func `given groups when loading then they are exposed sorted by order`() async {
@@ -776,11 +910,15 @@ private func makeViewModel(
             observeCameraOrder: ObserveCameraOrder(repository: settings)
         ),
         observeDynamicCameraOrder: ObserveDynamicCameraOrder(repository: settings),
+        observeCameraPreviewMode: ObserveCameraPreviewMode(repository: settings),
+        saveCameraPreviewMode: SaveCameraPreviewMode(repository: settings),
         getCameraActivity: GetCameraActivity(repository: activity),
         observeCameraGroups: ObserveCameraGroups(repository: groups),
         getTodayEventCounts: GetTodayEventCounts(repository: today, now: { fixedNow }),
         observeRecordingStorage: ObserveRecordingStorage(repository: storage),
-        imageLoader: imageLoader
+        imageLoader: imageLoader,
+        streamProvider: FakeCameraStreamProvider(),
+        observePreviewConnections: { AsyncStream { $0.finish() } }
     )
 }
 

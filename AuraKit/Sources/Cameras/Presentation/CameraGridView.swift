@@ -15,6 +15,8 @@ public struct CameraGridView<CameraTimeline: View>: View {
 
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.scenePhase) private var scenePhase
+    @State private var detailPath: [Camera] = []
     // Pinned outside the wall's ScrollView, so it needs its own measured height to reserve as top
     // spacing and its own scroll-offset tracking to know when to show its glass backing — see
     // `AuroraTabHeader`'s doc comment for why this is hand-rolled rather than a system toolbar.
@@ -34,11 +36,16 @@ public struct CameraGridView<CameraTimeline: View>: View {
     }
 
     public var body: some View {
-        NavigationStack {
+        NavigationStack(path: $detailPath) {
             screen
                 .auroraBackground()
                 .navigationTitle("Cameras")
                 .auroraHiddenNavigationBar()
+                .task { await viewModel.load() }
+                .task(id: isPreviewWallActive) {
+                    guard isPreviewWallActive else { return }
+                    await viewModel.monitorWall()
+                }
                 .navigationDestination(for: Camera.self) { camera in
                     let cameras = if case .loaded(let cameras) = viewModel.state { cameras } else { [camera] }
                     CameraDetailView(
@@ -50,18 +57,9 @@ public struct CameraGridView<CameraTimeline: View>: View {
                     )
                 }
         }
-        .task {
-            await viewModel.load()
-            // Keep the stills and activity badges current while the grid is on screen; cancelled
-            // automatically when it disappears.
-            while !Task.isCancelled {
-                try? await Task.sleep(for: refreshInterval)
-                await viewModel.refresh()
-            }
-        }
     }
 
-    private let refreshInterval: Duration = .seconds(2)
+    private var isPreviewWallActive: Bool { detailPath.isEmpty && scenePhase != .background }
 
     /// The pinned header floats over the scrolling wall (glass fading in once tiles scroll behind
     /// it); the chip rows stay pinned below it, outside the scroll, same as before. Every piece
@@ -84,7 +82,11 @@ public struct CameraGridView<CameraTimeline: View>: View {
     }
 
     private var header: some View {
-        AuroraTabHeader("Cameras", isGlass: isHeaderGlass, onOpenSettings: onOpenSettings)
+        AuroraTabHeader("Cameras", isGlass: isHeaderGlass, onOpenSettings: onOpenSettings, accessory: {
+            if case .loaded = viewModel.state {
+                CameraPreviewMenu(selection: viewModel.previewMode, select: viewModel.selectPreviewMode)
+            }
+        })
     }
 
     private func summaryChips(leadingPadding: CGFloat) -> some View {
@@ -164,10 +166,24 @@ public struct CameraGridView<CameraTimeline: View>: View {
                         activity: viewModel.activity(for: camera),
                         isOffline: viewModel.isOffline(camera),
                         imageData: viewModel.previewImage(for: camera),
-                        style: wallStyle.hasHero && camera.id == viewModel.heroCamera?.id ? .hero : .tile
+                        style: wallStyle.hasHero && camera.id == viewModel.heroCamera?.id ? .hero : .tile,
+                        previewStatus: viewModel.previewStatus(for: camera),
+                        liveSource: isPreviewWallActive ? viewModel.livePreviewSource(for: camera) : nil,
+                        onPlaybackStateChange: { state in
+                            switch state {
+                            case .playing: viewModel.reportLivePreviewReady(for: camera.id)
+                            case .loading: viewModel.reportLivePreviewBuffering(for: camera.id)
+                            case .paused: viewModel.reportLivePreviewStopped(for: camera.id)
+                            case .failed: viewModel.reportLivePreviewFailure(for: camera.id)
+                            }
+                        }
                     )
                 }
                 .buttonStyle(.plain)
+                .onScrollVisibilityChange(threshold: 0.2) {
+                    viewModel.setPreviewVisibility($0, for: camera.id)
+                }
+                .onDisappear { viewModel.setPreviewVisibility(false, for: camera.id) }
             }
         }
         .animation(.auroraHeroSwap, value: viewModel.heroCamera)

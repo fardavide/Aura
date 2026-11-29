@@ -38,6 +38,9 @@ settings remain unchanged, and each port remains editable independently. The use
 confirmed that entering 1984 restored playback after updating to 0.8.0.
 
 ## Done
+- **Adaptive Cameras previews.** The wall stores the selected preview mode on the device.
+  Auto adds streams as playback stabilizes. Live requests each visible camera and falls
+  back individually when a feed fails. The one- and two-second modes use still previews.
 - **Camera switching in detail.** The camera title opens a thumbnail menu in Live and Timeline.
   The iPhone landscape Timeline places the control above the clock. A Timeline switch uses the
   menu's captured timestamp for both the preview strip and the new camera's playhead.

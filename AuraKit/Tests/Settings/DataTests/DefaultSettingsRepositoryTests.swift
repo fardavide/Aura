@@ -233,6 +233,19 @@ struct DefaultSettingsRepositoryTests {
         #expect(await iterator.next() == false)
     }
 
+    @Test func `given a preview mode was saved when a new settings repository observes it then it receives the saved mode first`() async {
+        // given
+        let scenario = Scenario()
+        scenario.sut.saveCameraPreviewMode(.live)
+
+        // when
+        let restored = DefaultSettingsRepository(defaults: scenario.defaults, keychain: FakeKeychainStore())
+        var iterator = restored.observeCameraPreviewMode().makeAsyncIterator()
+
+        // then
+        #expect(await iterator.next() == .live)
+    }
+
     @Test func `given a saved theme when loading then it round-trips`() {
         // given
         let scenario = Scenario()
