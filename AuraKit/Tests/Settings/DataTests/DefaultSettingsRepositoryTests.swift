@@ -246,6 +246,18 @@ struct DefaultSettingsRepositoryTests {
         #expect(await iterator.next() == .live)
     }
 
+    @Test func `given the saved one-second option when observing preview mode then it becomes the half-second option`() async {
+        // given
+        let scenario = Scenario()
+        scenario.defaults.set("everySecond", forKey: "cameraPreviewMode")
+
+        // when
+        var iterator = scenario.sut.observeCameraPreviewMode().makeAsyncIterator()
+
+        // then
+        #expect(await iterator.next() == .everyHalfSecond)
+    }
+
     @Test func `given a saved theme when loading then it round-trips`() {
         // given
         let scenario = Scenario()

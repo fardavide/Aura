@@ -210,6 +210,20 @@ struct CameraGridViewModelTests {
         #expect(sut.liveCameraIds == visibleCameraIds)
     }
 
+    @Test func `given a limited connection when selecting half-second previews then stills update every half second`() async {
+        // given
+        let camera = Camera(name: CameraName("garage"), friendlyName: nil, isEnabled: true, streamNames: ["garage"])
+        let sut = makeViewModel(.success([camera]))
+        await sut.load()
+        sut.updatePreviewEnvironment(visibleCameraIds: [camera.id], connection: .limited)
+
+        // when
+        sut.selectPreviewMode(.everyHalfSecond)
+
+        // then
+        #expect(sut.previewRefreshInterval == .milliseconds(500))
+    }
+
     @Test func `given manual Live on a limited connection when a stream fails then only that camera falls back`() async {
         // given
         let backyard = Camera(name: CameraName("backyard"), friendlyName: nil, isEnabled: true, streamNames: ["backyard"])
@@ -225,6 +239,26 @@ struct CameraGridViewModelTests {
         // then
         #expect(sut.liveCameraIds == [backyard.id])
         #expect(sut.previewStatus(for: garage) == .unavailable)
+    }
+
+    @Test func `given a live and a failed stream when polling at half a second then only the failed camera fetches a still`() async {
+        // given
+        let backyard = Camera(name: CameraName("backyard"), friendlyName: nil, isEnabled: true, streamNames: ["backyard"])
+        let garage = Camera(name: CameraName("garage"), friendlyName: nil, isEnabled: true, streamNames: ["garage"])
+        let imageLoader = FakeCameraImageLoader(image: Data([0x01]))
+        let sut = makeViewModel(repository: FakeCamerasRepository(.success([backyard, garage])), imageLoader: imageLoader)
+        await sut.load()
+        sut.updatePreviewEnvironment(visibleCameraIds: [backyard.id, garage.id], connection: .limited)
+        sut.selectPreviewMode(.live)
+        sut.reportLivePreviewReady(for: backyard.id)
+        sut.reportLivePreviewFailure(for: garage.id)
+        let initialRequestCount = imageLoader.requested.count
+
+        // when
+        await sut.refreshVisiblePreviews(every: .milliseconds(500))
+
+        // then
+        #expect(Array(imageLoader.requested.dropFirst(initialRequestCount)) == [garage.id])
     }
 
     @Test func `given a failed still when its live stream is ready then the camera is not counted offline`() async {
@@ -247,8 +281,8 @@ struct CameraGridViewModelTests {
 
     @Test(arguments: [
         (CameraPreviewConnection.limited, Set<CameraName>(), Duration.seconds(2)),
-        (.moderate, Set([CameraName("backyard")]), .seconds(1)),
-        (.strong, Set([CameraName("backyard")]), .seconds(1)),
+        (.moderate, Set([CameraName("backyard")]), .milliseconds(500)),
+        (.strong, Set([CameraName("backyard")]), .milliseconds(500)),
     ])
     func `given Auto when the connection is assessed then the initial live requests and still cadence follow it`(
         expected: (connection: CameraPreviewConnection, liveCameraIds: Set<CameraName>, refreshInterval: Duration)

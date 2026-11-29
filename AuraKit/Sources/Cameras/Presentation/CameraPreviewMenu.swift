@@ -42,7 +42,7 @@ private extension CameraPreviewMode {
         switch self {
         case .automatic: "Auto"
         case .everyTwoSeconds: "Every 2 seconds"
-        case .everySecond: "Every second"
+        case .everyHalfSecond: "Every half second"
         case .live: "Live"
         }
     }
@@ -51,7 +51,7 @@ private extension CameraPreviewMode {
         switch self {
         case .automatic: "Auto"
         case .everyTwoSeconds: "2 s"
-        case .everySecond: "1 s"
+        case .everyHalfSecond: "0.5 s"
         case .live: "Live"
         }
     }
