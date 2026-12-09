@@ -199,8 +199,12 @@ public final class LivePlayerModel {
     }
 
     public func toggleMute() {
-        player.isMuted.toggle()
-        isMuted = player.isMuted
+        setMuted(!isMuted)
+    }
+
+    public func setMuted(_ muted: Bool) {
+        isMuted = muted
+        player.isMuted = muted
     }
 
     public func retry() {

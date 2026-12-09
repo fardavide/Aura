@@ -48,6 +48,7 @@ public final class RecordingPlayerViewModel {
     public let scrubPreview: PreviewTileViewModel
     public private(set) var display: Display = .loading
     public var isPlaying: Bool { livePlayback?.isPlaying ?? isRecordingPlaying }
+    public private(set) var isMuted = false
     public private(set) var speed: PlaybackSpeed = .oneX
     /// The wall-clock instant under the playhead — what the readout shows, and what a window swap
     /// re-seeks to on the other side.
@@ -74,6 +75,7 @@ public final class RecordingPlayerViewModel {
             dayTimeline: dayTimeline,
             zoom: zoom,
             isPlaying: isPlaying,
+            isMuted: isMuted,
             speed: speed,
             slot: slot,
             isLive: followsLiveEdge,
@@ -418,6 +420,15 @@ public final class RecordingPlayerViewModel {
         // An explicit play or pause is newer intent than a drag's pending resume.
         resumePlaybackOnSettle = false
         setPlaying(!isPlaying)
+    }
+
+    public func toggleMute() {
+        isMuted.toggle()
+        if let livePlayback {
+            livePlayback.setMuted(isMuted)
+        } else {
+            player?.isMuted = isMuted
+        }
     }
 
     public func select(_ speed: PlaybackSpeed) {
@@ -803,6 +814,7 @@ public final class RecordingPlayerViewModel {
         detachPlayer()
         let livePlayback = LivePlayerModel(url: source.url, headers: source.headers)
         self.livePlayback = livePlayback
+        livePlayback.setMuted(isMuted)
         livePlayback.start()
         if !shouldPlay { livePlayback.togglePlayPause() }
         let player = livePlayback.player
@@ -812,6 +824,7 @@ public final class RecordingPlayerViewModel {
     }
 
     private func attach(_ player: AVPlayer, playing playedWindow: TimeRange) {
+        player.isMuted = isMuted
         self.player = player
         timeObserver = player.addPeriodicTimeObserver(
             forInterval: CMTime(seconds: 0.25, preferredTimescale: 600),

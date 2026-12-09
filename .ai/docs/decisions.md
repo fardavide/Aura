@@ -2463,3 +2463,9 @@ back individually to half-second stills with a status badge. The wall uses the s
 live transport as camera detail, muted and without Picture-in-Picture. It releases players when
 tiles scroll out of view, when opening a camera, and when the app goes to the background.
 The stills and activity badges refresh on independent schedules.
+
+## Mute in Timeline Detail
+
+The speaker control sits on the video, outside its zoom, so it remains in the same position
+in the portrait, landscape and tablet layouts. Timeline Detail applies the current mute choice
+to the new player before playback starts when seeking between live video and recordings.

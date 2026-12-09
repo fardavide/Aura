@@ -140,6 +140,7 @@ public struct RecordingPlayerView: View {
         let viewModel = self.viewModel
         return RecordingDetailActions(
             playPause: { viewModel.togglePlayPause() },
+            toggleMute: { viewModel.toggleMute() },
             skip: { seconds in Task { await viewModel.skip(by: seconds) } },
             selectSpeed: { viewModel.select($0) },
             selectZoom: { viewModel.select($0) },

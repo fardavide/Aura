@@ -78,7 +78,7 @@ struct RecordingPlayerSnapshotTests {
 
     @Test func `given the playhead parked at the live edge then the Live chip is prominent`() {
         // given
-        let view = recordingDetail(state: detailState(instant: snapshotNow, isLive: true))
+        let view = recordingDetail(state: detailState(instant: snapshotNow, isMuted: true, isLive: true))
 
         // then
         assertScreenSnapshot(view, named: "detail-live")
@@ -186,6 +186,7 @@ private func detailState(
     timeline: DayTimeline = richTimelineFixture(),
     zoom: TimelineZoom = .day,
     isPlaying: Bool = true,
+    isMuted: Bool = false,
     speed: PlaybackSpeed = .oneX,
     slot: RecordingSlot = .footage,
     isLive: Bool = false,
@@ -200,6 +201,7 @@ private func detailState(
         dayTimeline: timeline,
         zoom: zoom,
         isPlaying: isPlaying,
+        isMuted: isMuted,
         speed: speed,
         slot: slot,
         isLive: isLive,

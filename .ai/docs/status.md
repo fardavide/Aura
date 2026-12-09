@@ -38,6 +38,8 @@ settings remain unchanged, and each port remains editable independently. The use
 confirmed that entering 1984 restored playback after updating to 0.8.0.
 
 ## Done
+- **Timeline Detail mute.** The video has a mute control for live and recorded playback.
+  The current detail screen keeps that choice when playback switches sources.
 - **Adaptive Cameras previews.** The wall stores the selected preview mode on the device.
   Auto adds streams as playback stabilizes. Live requests each visible camera and falls
   back individually to half-second stills when a feed fails. The half-second and two-second modes

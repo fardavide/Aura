@@ -131,6 +131,7 @@ private func exportDetail(
             dayTimeline: timeline,
             zoom: zoom,
             isPlaying: false,
+            isMuted: false,
             speed: .oneX,
             slot: .footage,
             isLive: false,

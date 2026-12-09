@@ -214,6 +214,22 @@ struct RecordingPlayerViewModelTests {
         #expect(!sut.isPlaying)
     }
 
+    @Test func `given a playing recording when toggling mute then its audio is muted`() async {
+        // given
+        let sut = makeViewModel(segments: fullHour(from: 3600))
+        await sut.loadIfNeeded()
+        guard case let .ready(player) = sut.display else {
+            Issue.record("Expected a recording player")
+            return
+        }
+
+        // when
+        sut.toggleMute()
+
+        // then
+        #expect(player.isMuted)
+    }
+
     @Test func `given a paused recording when toggling play pause then it resumes`() async {
         // given
         let sut = makeViewModel(segments: fullHour(from: 3600))
@@ -918,6 +934,28 @@ struct RecordingPlayerViewModelTests {
         // then
         #expect(isLive(sut.display))
         #expect(sut.hasFootage)
+    }
+
+    @Test(arguments: [at(5000), now])
+    func `given muted playback when seeking between live and history then the replacement player is muted`(
+        startingAt: Date
+    ) async {
+        // given
+        let source = CameraStreamSource(url: URL(fileURLWithPath: "/unused-live-stream.m3u8"), headers: [:])
+        let sut = makeViewModel(segments: footage(from: 3600, to: 7300), startingAt: startingAt, liveSource: source)
+        await sut.loadIfNeeded()
+        sut.toggleMute()
+
+        // when
+        await sut.seek(to: startingAt == now ? at(5000) : now)
+
+        // then
+        switch sut.display {
+        case .ready(let player), .live(let player):
+            #expect(player.isMuted)
+        case .loading, .noFootage, .failed:
+            Issue.record("Expected a replacement player")
+        }
     }
 
     @Test func `given the live stream when seeking into history then it restores the recording`() async {
