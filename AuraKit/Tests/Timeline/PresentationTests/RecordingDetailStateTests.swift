@@ -46,6 +46,7 @@ private func detailState(instant: Date, markers: [ReviewMarker]) -> RecordingDet
         dayTimeline: DayTimeline(markers: markers, motion: [], gaps: []),
         zoom: .day,
         isPlaying: false,
+        isMuted: false,
         speed: .oneX,
         slot: .footage,
         isLive: false,

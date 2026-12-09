@@ -15,6 +15,7 @@ public struct RecordingDetailState: Equatable, Sendable {
     public let dayTimeline: DayTimeline
     public let zoom: TimelineZoom
     public let isPlaying: Bool
+    public let isMuted: Bool
     public let speed: PlaybackSpeed
     /// What the video slot holds — the picture, or the reason there is none.
     public let slot: RecordingSlot
@@ -40,6 +41,7 @@ public struct RecordingDetailState: Equatable, Sendable {
         dayTimeline: DayTimeline,
         zoom: TimelineZoom,
         isPlaying: Bool,
+        isMuted: Bool,
         speed: PlaybackSpeed,
         slot: RecordingSlot,
         isLive: Bool,
@@ -53,6 +55,7 @@ public struct RecordingDetailState: Equatable, Sendable {
         self.dayTimeline = dayTimeline
         self.zoom = zoom
         self.isPlaying = isPlaying
+        self.isMuted = isMuted
         self.speed = speed
         self.slot = slot
         self.isLive = isLive
@@ -102,6 +105,7 @@ public enum RecordingSlot: Equatable, Sendable {
 /// screen's verbs read as one list and a snapshot can silence them all at once.
 public struct RecordingDetailActions {
     public let playPause: () -> Void
+    public let toggleMute: () -> Void
     public let skip: (TimeInterval) -> Void
     public let selectSpeed: (PlaybackSpeed) -> Void
     public let selectZoom: (TimelineZoom) -> Void
@@ -128,6 +132,7 @@ public struct RecordingDetailActions {
 
     public init(
         playPause: @escaping () -> Void,
+        toggleMute: @escaping () -> Void,
         skip: @escaping (TimeInterval) -> Void,
         selectSpeed: @escaping (PlaybackSpeed) -> Void,
         selectZoom: @escaping (TimelineZoom) -> Void,
@@ -150,6 +155,7 @@ public struct RecordingDetailActions {
         finishExport: @escaping () -> Void
     ) {
         self.playPause = playPause
+        self.toggleMute = toggleMute
         self.skip = skip
         self.selectSpeed = selectSpeed
         self.selectZoom = selectZoom
@@ -174,7 +180,7 @@ public struct RecordingDetailActions {
 
     /// Every verb silenced — for screenshots and previews, which render the chrome but drive nothing.
     @MainActor public static let inert = RecordingDetailActions(
-        playPause: {}, skip: { _ in }, selectSpeed: { _ in }, selectZoom: { _ in },
+        playPause: {}, toggleMute: {}, skip: { _ in }, selectSpeed: { _ in }, selectZoom: { _ in },
         beginScrub: {}, scrub: { _ in }, endScrub: {}, seek: { _ in },
         stepDay: { _ in }, previousMarker: {}, nextMarker: {}, goLive: {},
         beginExport: {}, cancelExport: {}, changeSelection: { _ in }, resetSelectionToPlayhead: {},

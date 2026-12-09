@@ -45,6 +45,11 @@ CI builds both platforms and runs the tests on every push/PR to `main`.
 
 ## Changelog
 
+### 0.10.2 — 2026-12-09
+
+- Mute and unmute from Timeline Detail. Camera Detail and Timeline Detail share one mute setting
+  for all cameras, and Aura remembers it after a restart.
+
 ### 0.10.1 — 2026-11-29
 - **Faster camera previews.** Choose half-second stills in Cameras. When a live preview is unavailable, that tile switches to half-second stills.
 

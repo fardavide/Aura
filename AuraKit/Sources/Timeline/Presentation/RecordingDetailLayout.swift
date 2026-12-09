@@ -286,7 +286,7 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
             AuroraZoomFrame(cornerRadius: Self.videoCornerRadius, lineWidth: Self.videoRimWidth, opacity: chrome.borderOpacity * pictureOpacity)
         }
         .auroraCardGlow(opacity: chrome.borderOpacity * pictureOpacity)
-        .overlay { RecordingHeroOverlay(state: state, retryLive: retryLive) }
+        .overlay { RecordingHeroOverlay(state: state, toggleMute: actions.toggleMute, retryLive: retryLive) }
         .overlay { slotHighlight }
         .animation(slotCrossfade, value: state.slot)
     }
@@ -362,7 +362,7 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
         }
         .auroraCardGlow(opacity: chrome.borderOpacity * pictureOpacity)
         .overlay(alignment: alignment) {
-            RecordingHeroOverlay(state: state, retryLive: retryLive)
+            RecordingHeroOverlay(state: state, toggleMute: actions.toggleMute, retryLive: retryLive)
                 .frame(width: boxSize.width, height: boxSize.height)
                 .offset(y: topInset)
         }

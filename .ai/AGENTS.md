@@ -13,11 +13,11 @@ description plus Claude's `when_to_use` and `user-invocable: true` metadata.
 
 ## Read first
 
-- **Before any non-trivial change**, read `.ai/docs/architecture.md` and `.ai/docs/decisions.md`
-  so you don't break a layer boundary or re-litigate a settled decision (`.ai/docs/README.md`
-  indexes them). **Keep them current**: record decisions in `decisions.md`, current state in
-  `status.md`, Frigate findings in `frigate-integration.md`. Docs = the *why* and *where we are*;
-  skills = actionable rules.
+- **Before any non-trivial change**, read `.ai/docs/architecture.md` and the decision index at
+  `.ai/docs/decisions.md`, then open the decision files relevant to the change.
+- **Keep the docs current.** Add each decision as a numbered file in `.ai/docs/decisions/` with
+  one entry in the index. Record current state in `status.md` and Frigate findings in
+  `frigate-integration.md`. Docs explain the rationale and current state. Skills hold actionable rules.
 - **Invoke applicable skills before acting** on a non-trivial task; if none apply, say so.
 
 Project skills (`.ai/skills/<name>/SKILL.md`, invoked through the active tool's skill mechanism):

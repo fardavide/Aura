@@ -50,6 +50,7 @@ struct RecordingTimelinePanel<RailHeader: View>: View {
     private var coordinated: RecordingDetailActions {
         RecordingDetailActions(
             playPause: { interruptGlide(); actions.playPause() },
+            toggleMute: actions.toggleMute,
             skip: { interruptGlide(); actions.skip($0) },
             selectSpeed: actions.selectSpeed,
             selectZoom: actions.selectZoom,

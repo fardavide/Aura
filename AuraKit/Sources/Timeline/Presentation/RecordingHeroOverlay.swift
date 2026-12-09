@@ -13,6 +13,7 @@ import TimelineDomain
 /// carry the camera, the instant and the live state, so nothing is duplicated up here.
 struct RecordingHeroOverlay: View {
     let state: RecordingDetailState
+    let toggleMute: () -> Void
     let retryLive: (() -> Void)?
 
     var body: some View {
@@ -37,6 +38,21 @@ struct RecordingHeroOverlay: View {
                 badge
             }
             Spacer()
+        }
+        .overlay(alignment: .bottomTrailing) {
+            if state.isPlayable {
+                Button(action: toggleMute) {
+                    Image(systemName: state.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .frame(width: 44, height: 44)
+                        .background(.auroraVideoChipFill, in: Circle())
+                        .overlay { Circle().strokeBorder(.auroraVideoChipBorder, lineWidth: 1) }
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(state.isMuted ? "Unmute" : "Mute")
+            }
         }
         .padding(12)
         // Footage is a dark surface whatever the app's appearance, so the chrome over it resolves

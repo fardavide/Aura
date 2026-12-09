@@ -258,6 +258,37 @@ struct DefaultSettingsRepositoryTests {
         #expect(await iterator.next() == .everyHalfSecond)
     }
 
+    @Test func `given camera playback was muted when settings are reopened then the first observed value is muted`() async throws {
+        // given
+        let scenario = Scenario()
+        defer { scenario.defaults.removePersistentDomain(forName: scenario.suiteName) }
+        await scenario.sut.toggleCameraPlaybackMute()
+
+        // when
+        let defaults = try #require(UserDefaults(suiteName: scenario.suiteName))
+        let restored = DefaultSettingsRepository(defaults: defaults, keychain: FakeKeychainStore())
+        var iterator = restored.observeCameraPlaybackMuted().makeAsyncIterator()
+
+        // then
+        #expect(await iterator.next() == true)
+    }
+
+    @MainActor
+    @Test func `given two mute requests before the player updates then playback returns to its original state`() async {
+        // given
+        let scenario = Scenario()
+        defer { scenario.defaults.removePersistentDomain(forName: scenario.suiteName) }
+        var updates = scenario.sut.observeCameraPlaybackMuted().makeAsyncIterator()
+        #expect(await updates.next() == false)
+
+        // when
+        scenario.sut.toggleCameraPlaybackMute()
+        scenario.sut.toggleCameraPlaybackMute()
+
+        // then
+        #expect(await updates.next() == false)
+    }
+
     @Test func `given a saved theme when loading then it round-trips`() {
         // given
         let scenario = Scenario()
@@ -282,11 +313,12 @@ private func connection(local: ServerAddress?) -> ConnectionSettings {
 }
 
 private struct Scenario {
+    let suiteName = "SettingsDataTests-\(UUID().uuidString)"
     let defaults: UserDefaults
     let sut: DefaultSettingsRepository
 
     init() {
-        defaults = UserDefaults(suiteName: "SettingsDataTests-\(UUID().uuidString)")!
+        defaults = UserDefaults(suiteName: suiteName)!
         sut = DefaultSettingsRepository(defaults: defaults, keychain: FakeKeychainStore())
     }
 }

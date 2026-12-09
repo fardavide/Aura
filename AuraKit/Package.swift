@@ -257,7 +257,7 @@ let package = Package(
             name: "TimelinePresentationTests",
             dependencies: [
                 "TimelinePresentation", "TimelineDomain", "CamerasDomain", "CamerasEntities",
-                "SettingsDomain", "ExportsDomain", "CommonDesign", "TestDoubles",
+                "SettingsDomain", "ExportsDomain", "CommonPlayer", "CommonDesign", "TestDoubles",
             ],
             path: "Tests/Timeline/PresentationTests",
             resources: [.copy("Fixtures")]

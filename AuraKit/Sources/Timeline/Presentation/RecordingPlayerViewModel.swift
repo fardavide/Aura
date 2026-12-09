@@ -74,6 +74,7 @@ public final class RecordingPlayerViewModel {
             dayTimeline: dayTimeline,
             zoom: zoom,
             isPlaying: isPlaying,
+            isMuted: playbackMute.isMuted,
             speed: speed,
             slot: slot,
             isLive: followsLiveEdge,
@@ -182,6 +183,7 @@ public final class RecordingPlayerViewModel {
     private var isRecordingPlaying = false
     private var livePlayback: LivePlayerModel?
     @ObservationIgnored private var player: AVPlayer?
+    @ObservationIgnored private let playbackMute: PlaybackMute
     @ObservationIgnored private var timeObserver: Any?
     @ObservationIgnored private var endObserver: (any NSObjectProtocol)?
     @ObservationIgnored private var speedLoad: Task<Void, Never>?
@@ -198,11 +200,13 @@ public final class RecordingPlayerViewModel {
         now: @escaping @MainActor () -> Date,
         startingAt instant: Date,
         days: Int,
-        startMode: StartMode = .automatic
+        startMode: StartMode = .automatic,
+        playbackMute: PlaybackMute = PlaybackMute()
     ) {
         self.camera = camera
         self.filmstrip = filmstrip
         self.scrubPreview = scrubPreview
+        self.playbackMute = playbackMute
         preloader = RecordingWindowPreloader(camera: camera.name, recordings: recordings)
         self.getDayTimeline = getDayTimeline
         createExportUseCase = createExport
@@ -418,6 +422,10 @@ public final class RecordingPlayerViewModel {
         // An explicit play or pause is newer intent than a drag's pending resume.
         resumePlaybackOnSettle = false
         setPlaying(!isPlaying)
+    }
+
+    public func toggleMute() {
+        playbackMute.toggle()
     }
 
     public func select(_ speed: PlaybackSpeed) {
@@ -801,7 +809,7 @@ public final class RecordingPlayerViewModel {
     private func showLive(_ source: CameraStreamSource) {
         let shouldPlay = isPlaying
         detachPlayer()
-        let livePlayback = LivePlayerModel(url: source.url, headers: source.headers)
+        let livePlayback = LivePlayerModel(url: source.url, headers: source.headers, playbackMute: playbackMute)
         self.livePlayback = livePlayback
         livePlayback.start()
         if !shouldPlay { livePlayback.togglePlayPause() }
@@ -812,6 +820,7 @@ public final class RecordingPlayerViewModel {
     }
 
     private func attach(_ player: AVPlayer, playing playedWindow: TimeRange) {
+        playbackMute.attach(player)
         self.player = player
         timeObserver = player.addPeriodicTimeObserver(
             forInterval: CMTime(seconds: 0.25, preferredTimescale: 600),

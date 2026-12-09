@@ -6,6 +6,8 @@ import SettingsDomain
 public final class FakeSettingsRepository: SettingsRepository, @unchecked Sendable {
     public private(set) var savedCameraPreviewMode: CameraPreviewMode = .automatic
     private var previewModeContinuations: [AsyncStream<CameraPreviewMode>.Continuation] = []
+    private var cameraPlaybackMuted = false
+    private var cameraPlaybackMuteContinuations: [AsyncStream<Bool>.Continuation] = []
     public var savedConnection: ConnectionSettings?
     public var savedTheme: ThemePreference
     public var savedAppIconSettings: AppIconSettings?
@@ -62,6 +64,19 @@ public final class FakeSettingsRepository: SettingsRepository, @unchecked Sendab
         AsyncStream { continuation in
             continuation.yield(savedCameraPreviewMode)
             previewModeContinuations.append(continuation)
+        }
+    }
+
+    @MainActor
+    public func toggleCameraPlaybackMute() {
+        cameraPlaybackMuted.toggle()
+        for continuation in cameraPlaybackMuteContinuations { continuation.yield(cameraPlaybackMuted) }
+    }
+
+    public func observeCameraPlaybackMuted() -> AsyncStream<Bool> {
+        AsyncStream { continuation in
+            continuation.yield(cameraPlaybackMuted)
+            cameraPlaybackMuteContinuations.append(continuation)
         }
     }
 }
