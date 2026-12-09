@@ -7,16 +7,16 @@ Distinct from `.claude/skills/` (actionable, trigger-activated *rules*) — thes
 | Doc | Holds |
 |-----|-------|
 | [architecture.md](architecture.md) | How the code is organised — feature-vertical Clean Architecture, the `AuraKit` package, the dependency rule, DI |
-| [decisions.md](decisions.md) | Why — the key decisions and their rationale (ADR-style) |
+| [decisions.md](decisions.md) | Index of key decisions with links to their rationale in individual files |
 | [frigate-integration.md](frigate-integration.md) | What we learned about Frigate — connection model, verified go2rtc stream path, auth reality |
 | [status.md](status.md) | Where we are — slice progress, roadmap, and runtime config still needed |
 
 ## For agents
 
-- **Read `architecture.md` + `decisions.md` before any non-trivial change** so you don't
-  break a layer boundary or re-litigate a settled decision.
+- **Read `architecture.md` and the decision index before any non-trivial change**, then open
+  the entries relevant to the work.
 - For *how-to* conventions (writing Swift/tests, the Frigate API contracts), use the
   `.claude/skills/` — `/architecture`, `/swift-style`, `/swift-testing`, `/frigate-rest`, `/frigate-live`.
-- **Keep these current**: record a new architectural decision in `decisions.md`, update
-  `status.md` when a slice lands, and add Frigate findings to `frigate-integration.md`.
+- Add each decision as a numbered file in `decisions/` and one short entry in `decisions.md`.
+  Update `status.md` when a slice lands and add Frigate findings to `frigate-integration.md`.
 - Describe concepts and contracts, not specific type/function names — they rot on rename.
