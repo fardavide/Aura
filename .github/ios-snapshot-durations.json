@@ -1,0 +1,17 @@
+{
+  "AuraTests": 0.005,
+  "AuroraColorSnapshotTests": 0.120,
+  "CameraDetailSnapshotTests": 74.737,
+  "CameraGridSnapshotTests": 133.792,
+  "CameraTimelineNavigationTests": 2.872,
+  "CameraWallPreviewLayoutTests": 1.185,
+  "EventDetailSnapshotTests": 90.232,
+  "EventsListSnapshotTests": 242.635,
+  "ExportEditorSnapshotTests": 217.821,
+  "ExportsListSnapshotTests": 139.420,
+  "RecordingPlayerSnapshotTests": 185.455,
+  "ServerSetupFlowTests": 2.582,
+  "SettingsPrivacyPolicyTests": 3.670,
+  "SettingsSnapshotTests": 142.253,
+  "TimelineScreenSnapshotTests": 124.440
+}

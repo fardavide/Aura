@@ -95,3 +95,4 @@ decision that supersedes an earlier one so readers can find the current rule and
 - [0087](decisions/0087-camera-wall-preview-modes.md) Persist the wall’s preview mode. Adapt Auto to the connection and playback feedback, and fall back to stills per stream.
 - [0088](decisions/0088-camera-playback-mute.md) Share one saved mute preference across all cameras in Camera Detail and Timeline Detail, and apply it before playback.
 - [0089](decisions/0089-recheck-ios-26-simulator-before-install.md) Ensure the iOS 26 device is booted and ready again immediately before installing the built app.
+- [0090](decisions/0090-shard-ios-snapshots-across-isolated-runners.md) Balance whole snapshot suites across two isolated runners and require a complete test inventory.
