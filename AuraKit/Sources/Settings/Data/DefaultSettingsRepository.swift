@@ -13,6 +13,7 @@ public struct DefaultSettingsRepository: SettingsRepository, @unchecked Sendable
     private let cameraOrderObservers = PreferenceObservers<[CameraName]>()
     private let dynamicCameraOrderObservers = PreferenceObservers<Bool>()
     private let cameraPreviewModeObservers = PreferenceObservers<CameraPreviewMode>()
+    private let cameraPlaybackMuteObservers = PreferenceObservers<Bool>()
 
     public init(defaults: UserDefaults = .standard, keychain: any KeychainStore) {
         self.defaults = defaults
@@ -114,6 +115,22 @@ public struct DefaultSettingsRepository: SettingsRepository, @unchecked Sendable
                     ?? .automatic
             }
             continuation.onTermination = { [cameraPreviewModeObservers] _ in cameraPreviewModeObservers.remove(id) }
+        }
+    }
+
+    @MainActor
+    public func toggleCameraPlaybackMute() {
+        let isMuted = !defaults.bool(forKey: Keys.cameraPlaybackMuted)
+        defaults.set(isMuted, forKey: Keys.cameraPlaybackMuted)
+        cameraPlaybackMuteObservers.yield(isMuted)
+    }
+
+    public func observeCameraPlaybackMuted() -> AsyncStream<Bool> {
+        AsyncStream(bufferingPolicy: .bufferingNewest(1)) { continuation in
+            let id = cameraPlaybackMuteObservers.register(continuation) {
+                defaults.bool(forKey: Keys.cameraPlaybackMuted)
+            }
+            continuation.onTermination = { [cameraPlaybackMuteObservers] _ in cameraPlaybackMuteObservers.remove(id) }
         }
     }
 
@@ -233,4 +250,5 @@ private enum Keys {
     static let cameraOrder = "cameraOrder"
     static let dynamicCameraOrder = "dynamicCameraOrder"
     static let cameraPreviewMode = "cameraPreviewMode"
+    static let cameraPlaybackMuted = "cameraPlaybackMuted"
 }

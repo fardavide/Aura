@@ -31,13 +31,18 @@ public final class LivePlayerModel {
 
     public private(set) var state: State = .loading
     public private(set) var isPlaying: Bool
-    public private(set) var isMuted: Bool
+    public var isMuted: Bool { playbackMute.isMuted }
     public private(set) var isPictureInPictureActive: Bool
     public private(set) var isPictureInPicturePossible: Bool
 
-    @ObservationIgnored public private(set) lazy var player: AVPlayer = makeAuthedPlayer(url: url, headers: headers)
+    @ObservationIgnored public private(set) lazy var player: AVPlayer = {
+        let player = makeAuthedPlayer(url: url, headers: headers)
+        playbackMute.attach(player)
+        return player
+    }()
     @ObservationIgnored private let url: URL
     @ObservationIgnored private let headers: [String: String]
+    @ObservationIgnored private let playbackMute: PlaybackMute
     @ObservationIgnored private let waitForPlayback: @MainActor (Duration) async throws -> Void
     @ObservationIgnored private(set) var playbackDeadline: Task<Void, Never>?
     @ObservationIgnored private var playbackObservation: NSKeyValueObservation?
@@ -65,16 +70,21 @@ public final class LivePlayerModel {
         AVPictureInPictureController.isPictureInPictureSupported()
     }
 
-    public convenience init(url: URL, headers: [String: String]) {
-        self.init(url: url, headers: headers, waitForPlayback: { try await Task.sleep(for: $0) })
+    public convenience init(url: URL, headers: [String: String], playbackMute: PlaybackMute = PlaybackMute()) {
+        self.init(url: url, headers: headers, playbackMute: playbackMute, waitForPlayback: { try await Task.sleep(for: $0) })
     }
 
-    init(url: URL, headers: [String: String], waitForPlayback: @escaping @MainActor (Duration) async throws -> Void) {
+    init(
+        url: URL,
+        headers: [String: String],
+        playbackMute: PlaybackMute = PlaybackMute(),
+        waitForPlayback: @escaping @MainActor (Duration) async throws -> Void
+    ) {
         self.url = url
         self.headers = headers
+        self.playbackMute = playbackMute
         self.waitForPlayback = waitForPlayback
         isPlaying = true
-        isMuted = false
         isPictureInPictureActive = false
         isPictureInPicturePossible = false
     }
@@ -199,12 +209,7 @@ public final class LivePlayerModel {
     }
 
     public func toggleMute() {
-        setMuted(!isMuted)
-    }
-
-    public func setMuted(_ muted: Bool) {
-        isMuted = muted
-        player.isMuted = muted
+        playbackMute.toggle()
     }
 
     public func retry() {

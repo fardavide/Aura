@@ -3,6 +3,7 @@ import SwiftUI
 import CamerasDomain
 import CamerasPresentation
 import CommonDesign
+import CommonPlayer
 import EventsDomain
 import EventsPresentation
 import ExportsPresentation
@@ -31,7 +32,7 @@ struct RootView: View {
 
     var body: some View {
         Group {
-            if let server {
+            if let server, composition.cameraPlaybackMute.hasLoaded {
                 TabView(selection: $selectedTab) {
                     Tab(value: AppTab.cameras) {
                         CameraGridView(

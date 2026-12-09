@@ -7,6 +7,7 @@ import CamerasPresentation
 import CommonFrigate
 import CommonKeychain
 import CommonNetwork
+import CommonPlayer
 import EventsData
 import EventsDomain
 import EventsPresentation
@@ -25,7 +26,9 @@ import TimelinePresentation
 /// `ConnectionSettings`, so nothing below it knows the connection carries two addresses.
 @MainActor
 final class AppComposition {
+    let cameraPlaybackMute: PlaybackMute
     private let settingsRepository: any SettingsRepository
+    private let cameraPlaybackMuteObservation: Task<Void, Never>
     private let httpClient: any HttpClient
     private let configHttpClient = UrlSessionHttpClient(waitsForConnectivity: true)
     private let downloadClient: any HttpDownloadClient
@@ -50,6 +53,14 @@ final class AppComposition {
             keychain: SystemKeychain(service: "fardavide.Aura")
         )
         self.settingsRepository = settingsRepository
+        let playbackMute = PlaybackMute(toggleSaved: ToggleCameraPlaybackMute(repository: settingsRepository).execute)
+        cameraPlaybackMute = playbackMute
+        let observePlaybackMuted = ObserveCameraPlaybackMuted(repository: settingsRepository)
+        cameraPlaybackMuteObservation = Task {
+            for await isMuted in observePlaybackMuted.execute() {
+                playbackMute.apply(isMuted)
+            }
+        }
         httpClient = UrlSessionHttpClient()
         downloadClient = UrlSessionHttpDownloadClient()
         let appIconSwitcher = SystemAppIconSwitcher()
@@ -59,6 +70,10 @@ final class AppComposition {
             now: { Date() },
             timeZone: { .current }
         ) : nil
+    }
+
+    deinit {
+        cameraPlaybackMuteObservation.cancel()
     }
 
     func currentConnection() -> ConnectionSettings? {
@@ -158,7 +173,8 @@ final class AppComposition {
             camera: camera,
             streamProvider: FrigateCameraStreamProvider(
                 config: ServerConfig(server), go2rtcBaseUrl: server.liveBaseUrl
-            )
+            ),
+            playbackMute: cameraPlaybackMute
         )
     }
 
@@ -310,7 +326,8 @@ final class AppComposition {
             now: { Date() },
             startingAt: instant,
             days: timelineSpanDays,
-            startMode: startMode
+            startMode: startMode,
+            playbackMute: cameraPlaybackMute
         )
     }
 

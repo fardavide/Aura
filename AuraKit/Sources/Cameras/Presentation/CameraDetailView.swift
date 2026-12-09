@@ -25,7 +25,7 @@ public struct CameraDetailView<CameraTimeline: View>: View {
         self.makeViewModel = makeViewModel
         self.cameraTimeline = cameraTimeline
         _camera = State(initialValue: camera)
-        _playback = State(initialValue: Playback(state: makeViewModel(camera).state))
+        _playback = State(initialValue: Playback(viewModel: makeViewModel(camera)))
     }
 
     public var body: some View {
@@ -44,7 +44,7 @@ public struct CameraDetailView<CameraTimeline: View>: View {
                             loadPreview: { camera, _ in preview(camera) },
                             onSelect: { next, _ in
                                 if case .live(let model) = playback { model.stop() }
-                                playback = Playback(state: makeViewModel(next).state)
+                                playback = Playback(viewModel: makeViewModel(next))
                                 camera = next
                             }
                         )
@@ -93,10 +93,10 @@ public struct CameraDetailView<CameraTimeline: View>: View {
         case live(LivePlayerModel)
         case unavailable
 
-        @MainActor init(state: CameraDetailViewModel.State) {
-            self = switch state {
+        @MainActor init(viewModel: CameraDetailViewModel) {
+            self = switch viewModel.state {
             case .playing(let source):
-                .live(LivePlayerModel(url: source.url, headers: source.headers))
+                .live(LivePlayerModel(url: source.url, headers: source.headers, playbackMute: viewModel.playbackMute))
             case .unavailable:
                 .unavailable
             }

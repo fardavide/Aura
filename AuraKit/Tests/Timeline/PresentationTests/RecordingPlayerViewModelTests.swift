@@ -5,6 +5,7 @@ import Testing
 
 import CamerasDomain
 import CamerasEntities
+import CommonPlayer
 import ExportsDomain
 import TestDoubles
 import TimelineDomain
@@ -227,6 +228,29 @@ struct RecordingPlayerViewModelTests {
         sut.toggleMute()
 
         // then
+        #expect(player.isMuted)
+    }
+
+    @Test func `given a live camera was muted when opening a recording from another camera then it starts muted`() async {
+        // given
+        let playbackMute = PlaybackMute()
+        let live = LivePlayerModel(
+            url: URL(fileURLWithPath: "/other-camera/live.m3u8"), headers: [:], playbackMute: playbackMute
+        )
+        live.toggleMute()
+        let sut = makeViewModel(
+            repository: FakeCameraRecordingsRepository(.success(fullHour(from: 3600))),
+            playbackMute: playbackMute
+        )
+
+        // when
+        await sut.loadIfNeeded()
+
+        // then
+        guard case let .ready(player) = sut.display else {
+            Issue.record("Expected a recording player")
+            return
+        }
         #expect(player.isMuted)
     }
 
@@ -2078,7 +2102,8 @@ private func makeViewModel(
     liveSource: CameraStreamSource? = nil,
     previews: FakeCameraPreviewProvider = FakeCameraPreviewProvider(),
     exports: FakeExportsRepository = FakeExportsRepository(.success([])),
-    startMode: RecordingPlayerViewModel.StartMode = .automatic
+    startMode: RecordingPlayerViewModel.StartMode = .automatic,
+    playbackMute: PlaybackMute = PlaybackMute()
 ) -> RecordingPlayerViewModel {
     let getPreviews = GetCameraPreviews(provider: previews)
     return RecordingPlayerViewModel(
@@ -2102,7 +2127,8 @@ private func makeViewModel(
         now: { clock?.instant ?? now },
         startingAt: instant,
         days: 2,
-        startMode: startMode
+        startMode: startMode,
+        playbackMute: playbackMute
     )
 }
 
