@@ -355,7 +355,6 @@ struct LivePlayerModelTests {
         _ = await requests.next()
         let stale = try #require(scenario.sut.playbackDeadline)
         scenario.sut.retry()
-        scenario.keepCurrentAssetLoading()
         _ = await requests.next()
 
         // when
@@ -492,24 +491,23 @@ struct LivePlayerModelTests {
     @MainActor
     private struct Scenario {
         let sut: LivePlayerModel
-        let assetLoader = FakePendingLiveAssetLoader()
 
         init(
             url: URL = URL(string: "aura-test://live/stream.m3u8")!,
             wait: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
         ) {
+            let assetLoader = FakePendingLiveAssetLoader()
             sut = LivePlayerModel(
                 url: url,
                 headers: ["Authorization": "Basic ZHJpdmV3YXk="],
-                waitForPlayback: wait
+                waitForPlayback: wait,
+                makeItem: { url, headers in
+                    let asset = makeAuthedAsset(url: url, headers: headers)
+                    // Set the delegate before AVPlayer sees the item and begins native loading.
+                    asset.resourceLoader.setDelegate(assetLoader, queue: .main)
+                    return AVPlayerItem(asset: asset)
+                }
             )
-            keepCurrentAssetLoading()
-        }
-
-        func keepCurrentAssetLoading() {
-            let asset = sut.player.currentItem?.asset as? AVURLAsset
-            #expect(asset != nil)
-            asset?.resourceLoader.setDelegate(assetLoader, queue: .main)
         }
     }
 }

@@ -36,7 +36,7 @@ public final class LivePlayerModel {
     public private(set) var isPictureInPicturePossible: Bool
 
     @ObservationIgnored public private(set) lazy var player: AVPlayer = {
-        let player = makeAuthedPlayer(url: url, headers: headers)
+        let player = AVPlayer(playerItem: makeItem(url, headers))
         playbackMute.attach(player)
         return player
     }()
@@ -44,6 +44,7 @@ public final class LivePlayerModel {
     @ObservationIgnored private let headers: [String: String]
     @ObservationIgnored private let playbackMute: PlaybackMute
     @ObservationIgnored private let waitForPlayback: @MainActor (Duration) async throws -> Void
+    @ObservationIgnored private let makeItem: @MainActor (URL, [String: String]) -> AVPlayerItem
     @ObservationIgnored private(set) var playbackDeadline: Task<Void, Never>?
     @ObservationIgnored private var playbackObservation: NSKeyValueObservation?
     @ObservationIgnored private var itemStatusObservation: NSKeyValueObservation?
@@ -80,12 +81,14 @@ public final class LivePlayerModel {
         url: URL,
         headers: [String: String],
         playbackMute: PlaybackMute = PlaybackMute(),
-        waitForPlayback: @escaping @MainActor (Duration) async throws -> Void
+        waitForPlayback: @escaping @MainActor (Duration) async throws -> Void,
+        makeItem: @escaping @MainActor (URL, [String: String]) -> AVPlayerItem = makeAuthedPlayerItem
     ) {
         self.url = url
         self.headers = headers
         self.playbackMute = playbackMute
         self.waitForPlayback = waitForPlayback
+        self.makeItem = makeItem
         isPlaying = true
         isPictureInPictureActive = false
         isPictureInPicturePossible = false
@@ -108,7 +111,7 @@ public final class LivePlayerModel {
         guard !didStart else { return }
         didStart = true
         if player.currentItem == nil {
-            player.replaceCurrentItem(with: makeAuthedPlayerItem(url: url, headers: headers))
+            player.replaceCurrentItem(with: makeItem(url, headers))
         }
         needsFreshLiveItem = false
         state = .loading
@@ -364,7 +367,7 @@ public final class LivePlayerModel {
         needsFreshLiveItem = false
         playbackDeadline?.cancel()
         playbackDeadline = nil
-        player.replaceCurrentItem(with: makeAuthedPlayerItem(url: url, headers: headers))
+        player.replaceCurrentItem(with: makeItem(url, headers))
         state = .loading
         observeItemFailure()
         player.play()

@@ -225,6 +225,20 @@ authored startup regression failed with six operations instead of five before th
 all seven CI script tests now pass. CI must establish whether this sequence affects the
 observed stall; minimum-runtime acceptance remains open.
 
+## Live-player deadline fixture on iOS 26
+
+The [Cameras tab compatibility run](https://github.com/fardavide/Aura/actions/runs/48546570214/job/149152190890)
+built, installed, and launched the app on iOS 26. The focused live-player suite
+failed in the replacement-deadline test. Its result bundle recorded
+`NSURLErrorDomain -1002` for the replacement fixture's synthetic URL. The
+test attached its pending-resource delegate after handing that replacement to
+the native player, which had already started loading it.
+
+The fixture now configures every item before the player receives it. The
+deadline assertions still check that the replacement stays loading and playing
+after the cancelled deadline finishes. The minimum-runtime rerun will verify
+the fixture change on iOS 26.
+
 ## Rollback contract
 
 Roll back the runner label, Xcode selector, simulator pin, corresponding PNG references,
