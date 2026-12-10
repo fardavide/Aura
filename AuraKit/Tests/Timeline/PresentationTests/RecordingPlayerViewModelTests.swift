@@ -178,6 +178,30 @@ struct RecordingPlayerViewModelTests {
         #expect(isLive(sut.display))
     }
 
+    @Test func `given a live overlay refresh when seeking into history before it finishes then the historical playhead stays put`() async throws {
+        // given
+        let clock = Clock(now)
+        let overlays = FakeCameraDayTimelineRepository(.success(activity))
+        let sut = makeViewModel(
+            segments: footage(from: 3600, to: 7300),
+            overlays: overlays,
+            startingAt: now,
+            clock: clock,
+            liveSource: CameraStreamSource(url: URL(fileURLWithPath: "/unused-live-stream.m3u8"), headers: [:])
+        )
+        await sut.loadIfNeeded()
+        try #require(isLive(sut.display))
+        clock.instant = at(7330)
+        let historicalInstant = at(7250)
+        overlays.onQuery = { [weak sut] in await sut?.seek(to: historicalInstant) }
+
+        // when
+        await sut.refreshOverlays()
+
+        // then
+        #expect(sut.instant == historicalInstant)
+    }
+
     @Test func `given a failing repository when loading then it reports the failure`() async {
         // given
         let sut = makeViewModel(repository: FakeCameraRecordingsRepository(.failure(.serverUnavailable)))

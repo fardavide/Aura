@@ -385,17 +385,15 @@ public final class RecordingPlayerViewModel {
     /// retried on the next tick.
     public func refreshOverlays() async {
         let present = now()
-        let wasFollowingLiveStream = switch display {
-        case .live: followsLiveEdge
-        case .loading, .ready, .noFootage, .failed: false
-        }
+        let refreshedLivePlayback = livePlayback
         let delta = OverlayWindow.refresh(previousEnd: span.end, now: present, bucket: bucket)
         guard await loadOverlays(in: delta) > 0 else { return }
         if overlaysLoadedBack > span.start {
             await loadOverlays(in: TimeRange(start: span.start, end: overlaysLoadedBack))
         }
         span = TimeRange(start: span.start, end: present)
-        if wasFollowingLiveStream {
+        // The user can scrub away or change playback while the overlays are being fetched.
+        if let refreshedLivePlayback, livePlayback === refreshedLivePlayback, followsLiveEdge {
             instant = present
         }
         await scrubPreview.followLiveEdge(to: span, at: instant)

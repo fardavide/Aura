@@ -38,6 +38,9 @@ settings remain unchanged, and each port remains editable independently. The use
 confirmed that entering 1984 restored playback after updating to 0.8.0.
 
 ## Done
+- **Timeline Detail keeps a newer seek during a live refresh.** Activity updates still extend the
+  timeline when they arrive. The playhead advances to the refreshed live edge only if the same live
+  stream still owns it.
 - **Timeline Detail mute.** The video has a mute control for live and recorded playback.
   Camera Detail and Timeline Detail share the mute choice across cameras, playback sources
   and app restarts.
