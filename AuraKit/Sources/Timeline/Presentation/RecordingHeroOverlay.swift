@@ -15,6 +15,7 @@ struct RecordingHeroOverlay: View {
     let state: RecordingDetailState
     let toggleMute: () -> Void
     let retryLive: (() -> Void)?
+    let livePlayback: LivePlayerModel?
 
     var body: some View {
         switch state.slot {
@@ -41,17 +42,20 @@ struct RecordingHeroOverlay: View {
         }
         .overlay(alignment: .bottomTrailing) {
             if state.isPlayable {
-                Button(action: toggleMute) {
-                    Image(systemName: state.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill")
-                        .font(.system(size: 16, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .frame(width: 44, height: 44)
-                        .background(.auroraVideoChipFill, in: Circle())
-                        .overlay { Circle().strokeBorder(.auroraVideoChipBorder, lineWidth: 1) }
-                        .contentShape(Circle())
+                HStack(spacing: 8) {
+                    if let livePlayback, livePlayback.isPictureInPicturePossible || livePlayback.isPictureInPictureActive {
+                        videoControl(
+                            systemImage: livePlayback.isPictureInPictureActive ? "pip.exit" : "pip.enter",
+                            label: livePlayback.isPictureInPictureActive ? "Stop Picture in Picture" : "Start Picture in Picture",
+                            action: livePlayback.togglePictureInPicture
+                        )
+                    }
+                    videoControl(
+                        systemImage: state.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill",
+                        label: state.isMuted ? "Unmute" : "Mute",
+                        action: toggleMute
+                    )
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(state.isMuted ? "Unmute" : "Mute")
             }
         }
         .padding(12)
@@ -59,6 +63,20 @@ struct RecordingHeroOverlay: View {
         // against dark to stay legible in a light-mode app (decision #11). Only over footage: the
         // messages below sit on the aurora and follow the app.
         .environment(\.colorScheme, .dark)
+    }
+
+    private func videoControl(systemImage: String, label: LocalizedStringKey, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 44, height: 44)
+                .background(.auroraVideoChipFill, in: Circle())
+                .overlay { Circle().strokeBorder(.auroraVideoChipBorder, lineWidth: 1) }
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 
     private var loading: some View {

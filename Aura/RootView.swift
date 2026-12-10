@@ -35,36 +35,9 @@ struct RootView: View {
             if let server, composition.cameraPlaybackMute.hasLoaded {
                 TabView(selection: $selectedTab) {
                     Tab(value: AppTab.cameras) {
-                        CameraGridView(
-                            viewModel: composition.cameraGridViewModel(for: server),
-                            onOpenSettings: { showingSettings = true },
-                            makeDetailViewModel: { composition.cameraDetailViewModel(for: $0, server: server) },
-                            // The live stream's Timeline button lands here. `Date()` is read as the
-                            // push resolves, so the recordings open at the live edge — the moment
-                            // the stream was showing.
-                            cameraTimeline: { camera, cameras in
-                                RecordingPlayerView(
-                                    viewModel: composition.recordingPlayerViewModel(
-                                        for: camera, at: Date(), server: server
-                                    ),
-                                    cameras: cameras,
-                                    makeViewModel: {
-                                        composition.recordingPlayerViewModel(for: $0, at: $1, server: server, startMode: $2)
-                                    },
-                                    loadPreview: { await composition.recordingPreview(for: $0, at: $1, server: server) },
-                                    onOpenExports: { selectedTab = .exports }
-                                )
-                            }
-                        )
-                        .modifier(TabEntrance())
-                    } label: {
-                        Label("Cameras", systemImage: "video")
-                            .symbolEffect(.bounce, value: iconBounces[.cameras])
-                    }
-
-                    Tab(value: AppTab.timeline) {
                         TimelineScreenView(
                             viewModel: composition.timelineScreenViewModel(for: server),
+                            cameraWall: composition.cameraGridViewModel(for: server),
                             makeTileViewModel: { composition.previewTileViewModel(for: $0, server: server) },
                             makeRecordingPlayerViewModel: {
                                 composition.recordingPlayerViewModel(for: $0, at: $1, server: server, startMode: $2)
@@ -77,8 +50,8 @@ struct RootView: View {
                         )
                         .modifier(TabEntrance())
                     } label: {
-                        Label("Timeline", systemImage: "calendar.day.timeline.left")
-                            .symbolEffect(.bounce, value: iconBounces[.timeline])
+                        Label("Cameras", systemImage: "video")
+                            .symbolEffect(.bounce, value: iconBounces[.cameras])
                     }
 
                     Tab(value: AppTab.events) {
@@ -100,7 +73,7 @@ struct RootView: View {
                             onOpenSettings: { showingSettings = true },
                             // The empty state's only control, and it has to do something the user
                             // can perceive — selecting the tab where clips will be cut.
-                            onOpenTimeline: { selectedTab = .timeline },
+                            onOpenTimeline: { selectedTab = .cameras },
                             makePlayerViewModel: {
                                 composition.exportPlayerViewModel(for: $0, server: server)
                             }
@@ -207,7 +180,6 @@ private struct TabEntrance: ViewModifier {
 
 private enum AppTab: Hashable {
     case cameras
-    case timeline
     case events
     case exports
 }

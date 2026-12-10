@@ -5,6 +5,7 @@ import SnapshotTesting
 
 import CamerasDomain
 import CamerasEntities
+import CamerasPresentation
 import CommonDesign
 import ExportsDomain
 import SettingsDomain
@@ -118,16 +119,13 @@ func gappyTimelineFixture() -> DayTimeline {
 
 // MARK: - View builder
 
-/// The full timeline screen, driven to a terminal state. Camera tiles are pre-settled to the
-/// `.unavailable` placeholder (no live video, no animated spinner) so the grid is stable.
+/// The Cameras tab at Live or at a known instant in history, driven to a stable starting state.
 @MainActor
 func timelineScreen(
     cameras: Result<[Camera], CamerasError>,
     timeline: Result<DayTimeline, TimelineError>,
     playing: Bool = false,
-    // Defaults (no clips, no frames, no image) drive every tile to `.unavailable` — today's
-    // behaviour, unchanged for every existing call site. `ready-hero-alert` hands in real
-    // material; `ready-tile-failed` hands in a provider whose `clipsResult` is a failure.
+    historical: Bool = false,
     previews: FakeCameraPreviewProvider = FakeCameraPreviewProvider(),
     imageLoader: FakePreviewImageLoader = FakePreviewImageLoader()
 ) async -> some View {
@@ -145,7 +143,11 @@ func timelineScreen(
     if playing {
         viewModel.transport.select(.fourX)
         viewModel.transport.togglePlayPause()
+    } else if historical {
+        viewModel.scrub(to: snapshotNow.addingTimeInterval(-2))
     }
+
+    let wall = await cameraWallFixture(cameras: cameras)
 
     let previews = GetCameraPreviews(provider: previews)
     let recordings = GetCameraRecordings(repository: FakeCameraRecordingsRepository(.success([])))
@@ -169,6 +171,7 @@ func timelineScreen(
 
     return TimelineScreenView(
         viewModel: viewModel,
+        cameraWall: wall,
         makeTileViewModel: {
             tiles[$0.name] ?? PreviewTileViewModel(
                 camera: $0,
@@ -211,6 +214,38 @@ func timelineScreen(
         onOpenSettings: {},
         onOpenExports: {}
     )
+}
+
+@MainActor
+func cameraWallFixture(
+    cameras: Result<[Camera], CamerasError>,
+    image: Data? = nil,
+    activity: [CameraActivity] = [],
+    groups: [CameraGroup] = [],
+    today: [String] = [],
+    storage: RecordingStorage? = nil
+) async -> CameraGridViewModel {
+    let settings = FakeSettingsRepository()
+    let viewModel = CameraGridViewModel(
+        observeCameras: ObserveCameras(
+            getCameras: GetCameras(repository: FakeCamerasRepository(cameras)),
+            observeCameraOrder: ObserveCameraOrder(repository: settings)
+        ),
+        observeDynamicCameraOrder: ObserveDynamicCameraOrder(repository: settings),
+        observeCameraPreviewMode: ObserveCameraPreviewMode(repository: settings),
+        saveCameraPreviewMode: SaveCameraPreviewMode(repository: settings),
+        getCameraActivity: GetCameraActivity(repository: FakeCameraActivityRepository(.success(activity))),
+        observeCameraGroups: ObserveCameraGroups(repository: FakeCameraGroupsRepository(groups)),
+        getTodayEventCounts: GetTodayEventCounts(
+            repository: FakeTodayEventsRepository(.success(today)), now: { snapshotNow }
+        ),
+        observeRecordingStorage: ObserveRecordingStorage(repository: FakeRecordingStorageRepository(storage)),
+        imageLoader: FakeCameraImageLoader(image: image),
+        streamProvider: FakeCameraStreamProvider(),
+        observePreviewConnections: { AsyncStream { $0.finish() } }
+    )
+    await viewModel.load()
+    return viewModel
 }
 
 // MARK: - Rendering

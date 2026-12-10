@@ -38,6 +38,16 @@ settings remain unchanged, and each port remains editable independently. The use
 confirmed that entering 1984 restored playback after updating to 0.8.0.
 
 ## Done
+- **One Cameras tab.** The default tab combines the wall summary, camera groups and preview
+  setting with the synchronized timeline and a shared camera detail.
+- **Live Picture in Picture in Timeline Detail.** The detail uses Camera Detail’s live video
+  surface. A floating stream survives scrubbing, reconnects when the user returns to Live,
+  and releases when closed after the detail has detached it.
+- **Collapsible timeline controls.** Recording detail keeps a grab handle at the bottom or on the
+  landscape rail, so the timeline can tuck away while the camera keeps playing.
+- **Timeline Detail keeps a newer seek during a live refresh.** Activity updates still extend the
+  timeline when they arrive. The playhead advances to the refreshed live edge only if the same live
+  stream still owns it.
 - **Timeline Detail mute.** The video has a mute control for live and recorded playback.
   Camera Detail and Timeline Detail share the mute choice across cameras, playback sources
   and app restarts.

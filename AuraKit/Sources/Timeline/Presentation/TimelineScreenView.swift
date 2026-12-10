@@ -2,11 +2,12 @@ import SwiftUI
 
 import CamerasDomain
 import CamerasEntities
+import CamerasPresentation
 import CommonDesign
 import TimelineDomain
 
 public struct TimelineScreenView: View {
-    // @State-pinned, like the sibling tabs (CameraGridView, EventsListView): RootView builds a
+    // @State-pinned, like the sibling tabs: RootView builds a
     // fresh view model on every body re-evaluation (tab switches alone produce two), while the
     // `.task` closures below only rebind on an appearance. A plain `let` let a re-evaluation swap
     // the *displayed* model for a never-loaded one whose only exit from `.loading` — the
@@ -16,6 +17,7 @@ public struct TimelineScreenView: View {
     // task-driven model are always the same object; a connection change still rebuilds it via
     // RootView's `.id`.
     @State private var viewModel: TimelineScreenViewModel
+    @State private var cameraWall: CameraGridViewModel
     private let makeTileViewModel: (Camera) -> PreviewTileViewModel
     private let makeRecordingPlayerViewModel: RecordingPlayerView.ModelFactory
     private let loadRecordingPreview: RecordingPlayerView.PreviewLoader
@@ -86,6 +88,7 @@ public struct TimelineScreenView: View {
 
     public init(
         viewModel: TimelineScreenViewModel,
+        cameraWall: CameraGridViewModel,
         makeTileViewModel: @escaping (Camera) -> PreviewTileViewModel,
         makeRecordingPlayerViewModel: @escaping RecordingPlayerView.ModelFactory,
         loadRecordingPreview: @escaping RecordingPlayerView.PreviewLoader,
@@ -94,6 +97,7 @@ public struct TimelineScreenView: View {
     ) {
         self.onOpenExports = onOpenExports
         _viewModel = State(initialValue: viewModel)
+        _cameraWall = State(initialValue: cameraWall)
         self.makeTileViewModel = makeTileViewModel
         self.makeRecordingPlayerViewModel = makeRecordingPlayerViewModel
         self.loadRecordingPreview = loadRecordingPreview
@@ -110,7 +114,10 @@ public struct TimelineScreenView: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .auroraBackground()
                 if showsHeader {
-                    header
+                    VStack(alignment: .leading, spacing: 8) {
+                        header
+                        wallInformation(leadingPadding: usesFixedColumnGrid ? 24 : 16)
+                    }
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
                 }
             }
@@ -125,6 +132,11 @@ public struct TimelineScreenView: View {
                     onOpenExports: onOpenExports
                 )
             }
+        }
+        .task { await cameraWall.load() }
+        .task(id: isCameraWallActive) {
+            guard isCameraWallActive else { return }
+            await cameraWall.monitorWall()
         }
         .task { await viewModel.loadIfNeeded() }
         .task { await viewModel.autoRefresh() }
@@ -144,8 +156,23 @@ public struct TimelineScreenView: View {
     }
 
     private var header: some View {
-        AuroraTabHeader("Timeline", isGlass: isHeaderGlass, onOpenSettings: onOpenSettings) {
-            TimelineDayLabel(clock: viewModel.clock)
+        AuroraTabHeader("Cameras", isGlass: isHeaderGlass, onOpenSettings: onOpenSettings) {
+            if case .ready = viewModel.state {
+                HStack(spacing: 8) {
+                    if !viewModel.showsLivePreviews { TimelineDayLabel(clock: viewModel.clock) }
+                    CameraPreviewMenu(selection: cameraWall.previewMode, select: cameraWall.selectPreviewMode)
+                }
+            }
+        }
+    }
+
+    private var isCameraWallActive: Bool {
+        openedRecording == nil && scenePhase != .background
+    }
+
+    private func wallInformation(leadingPadding: CGFloat) -> some View {
+        CameraWallInformation(viewModel: cameraWall, leadingPadding: leadingPadding) { camera in
+            openRecording(camera, at: .now)
         }
     }
 
@@ -168,7 +195,8 @@ public struct TimelineScreenView: View {
                     .auroraChip()
             }
         case let .ready(cameras, timeline):
-            ready(cameras: cameras, timeline: timeline)
+            let visible = cameraWall.selectedGroupName == nil ? cameras : cameraWall.visibleCameras
+            ready(cameras: visible, timeline: timeline)
         }
     }
 
@@ -209,11 +237,18 @@ public struct TimelineScreenView: View {
                 // A single-column scroll, not a grid: each tile fills the column's 16:9 height, so one
                 // camera dominates the landscape height and the next peeks below it. No hero: the
                 // single column already gives one camera the height.
-                ScrollView {
-                    LazyVStack(spacing: 12) {
-                        ForEach(cameras) { camera in
-                            cameraTile(camera, style: .regularGrid)
-                                .frame(width: columnWidth, height: columnWidth * 9 / 16)
+                VStack(alignment: .leading, spacing: 8) {
+                    wallInformation(leadingPadding: 0)
+                    if cameras.isEmpty {
+                        ContentUnavailableView("No cameras in this group", systemImage: "video.slash")
+                    } else {
+                        ScrollView {
+                            LazyVStack(spacing: 12) {
+                                ForEach(cameras) { camera in
+                                    cameraTile(camera, style: .regularGrid)
+                                        .frame(width: columnWidth, height: columnWidth * 9 / 16)
+                                }
+                            }
                         }
                     }
                 }
@@ -223,7 +258,11 @@ public struct TimelineScreenView: View {
                 // the trailing edge, under the gear the hidden header would otherwise carry.
                 VStack(alignment: .trailing, spacing: 8) {
                     // The card bleeds off the trailing edge; the chip doesn't, so it keeps an inset.
-                    AuroraSettingsButton(action: onOpenSettings).padding(.trailing, 12)
+                    HStack(spacing: 8) {
+                        CameraPreviewMenu(selection: cameraWall.previewMode, select: cameraWall.selectPreviewMode)
+                        AuroraSettingsButton(action: onOpenSettings)
+                    }
+                    .padding(.trailing, 12)
                     ScrollableTimelineView(
                         arrangement: .rail,
                         span: viewModel.span, timeline: timeline, clock: viewModel.clock, transport: viewModel.transport
@@ -240,20 +279,27 @@ public struct TimelineScreenView: View {
 
     @ViewBuilder
     private func grid(cameras: [Camera], bottomInset: CGFloat) -> some View {
-        if isCompactWidth {
+        if cameras.isEmpty {
+            ContentUnavailableView("No cameras in this group", systemImage: "video.slash")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .padding(.top, headerHeight)
+                .padding(.bottom, bottomInset)
+        } else if isCompactWidth {
             // Hero + the rest in **one** container over **one** `ForEach`, so a hero flip is a
             // reorder — `Camera.id` keeps each tile's identity, and `ScrubbingPlayerView`/the
             // tile's `.task`s never re-run on the swap (see `HeroGridLayout`).
-            let ordered = viewModel.heroOrderedCameras(cameras)
+            let ordered = viewModel.showsLivePreviews && !cameraWall.wallCameras.isEmpty
+                ? cameraWall.wallCameras
+                : viewModel.heroOrderedCameras(cameras)
             ScrollView {
                 HeroGridLayout(spacing: 12) {
                     ForEach(ordered) { camera in
-                        cameraTile(camera, style: camera.name == viewModel.heroCamera?.name ? .hero : .compactGrid)
+                        cameraTile(camera, style: camera.id == ordered.first?.id ? .hero : .compactGrid)
                     }
                 }
                 // On the layout, not the tile: the tiles below the hero are positioned by
                 // `HeroGridLayout`, so an animation scoped inside a tile would let them snap.
-                .animation(.auroraHeroSwap, value: viewModel.heroCamera)
+                .animation(.auroraHeroSwap, value: ordered.first?.id)
                 .padding(16)
                 .padding(.top, headerHeight)
                 .padding(.bottom, bottomInset)
@@ -310,21 +356,30 @@ public struct TimelineScreenView: View {
     }
 
     private func cameraTile(_ camera: Camera, style: PreviewTileStyle) -> some View {
-        PreviewTileView(
-            viewModel: tiles.tile(for: camera, make: makeTileViewModel),
-            clock: viewModel.clock,
-            transport: viewModel.transport,
-            range: viewModel.span,
-            style: style,
-            alertLabel: viewModel.alertLabels[camera.name]
-        )
-        .onTapGesture {
-            // Stop the grid before pushing one camera's player: the tiles stay in the hierarchy
-            // behind it, so leaving playback running would keep every stream open under the screen
-            // that replaced them.
-            viewModel.transport.pause()
-            openedRecording = RecordingRoute(camera: camera, instant: viewModel.clock.instant)
+        Button {
+            openRecording(camera, at: viewModel.detailStartInstant)
+        } label: {
+            if viewModel.showsLivePreviews {
+                CameraWallTile(viewModel: cameraWall, camera: camera, isHero: style == .hero, isActive: isCameraWallActive)
+                    .aspectRatio(16.0 / 9.0, contentMode: .fit)
+            } else {
+                PreviewTileView(
+                    viewModel: tiles.tile(for: camera, make: makeTileViewModel),
+                    clock: viewModel.clock,
+                    transport: viewModel.transport,
+                    range: viewModel.span,
+                    style: style,
+                    alertLabel: viewModel.alertLabels[camera.name]
+                )
+            }
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel(camera.friendlyName ?? camera.name.value)
+    }
+
+    private func openRecording(_ camera: Camera, at instant: Date) {
+        viewModel.transport.pause()
+        openedRecording = RecordingRoute(camera: camera, instant: instant)
     }
 }
 

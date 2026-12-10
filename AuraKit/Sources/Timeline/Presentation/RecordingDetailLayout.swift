@@ -8,7 +8,7 @@ import CommonPlayer
 ///
 /// - **Phone upright** — the footage sits centred in the gap between the nav bar and the panel at
 ///   rest, same as Live's own card; zoomed in, the picture grows past that rest-state card, past
-///   the panel's own space too, all the way to the screen edge, with the panel floating on top —
+    ///   the panel's own space too, all the way to the screen edge, with the panel floating on top —
 ///   same as `.split`.
 /// - **Phone on its side** — the footage takes the space beside a tall rail down the trailing
 ///   edge; the same rule, sideways, but this one doesn't grow past its own box yet (see `rail`'s
@@ -38,6 +38,7 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
     private let state: RecordingDetailState
     private let actions: RecordingDetailActions
     private let filmstrip: RecordingFilmstripStore
+    private let livePlayback: LivePlayerModel?
     private let retryLive: (() -> Void)?
     private let railHeader: RailHeader
     private let video: Video
@@ -48,15 +49,16 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
     #endif
     @Environment(\.cameraAreaHighlights) private var cameraAreaHighlights
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.layoutDirection) private var layoutDirection
 
     /// The live transform `ZoomableContainer` reports, fed to `AuroraZoomChrome` — see
     /// `LiveVideoLayout`'s identical property for why this is `@State`, not a local in `slot()`.
     @State private var zoomTransform = ZoomTransform.standard()
-    /// The timeline panel's actual rendered height, measured via `.onGeometryChange` — see
-    /// `growingAboveThePanel`'s doc comment for why.
-    @State private var panelHeight: CGFloat = 0
+    @State private var disclosure: RecordingTimelineDisclosure
+    @State private var expandedControlsHeight: CGFloat = 0
 
     private static var railWidth: CGFloat { 168 }
+    private static var handleSize: CGFloat { 44 }
     private static var splitPanelMaxWidth: CGFloat { 1_100 }
     /// Matches `LiveVideoArrangement.card`'s frame exactly, so the resting picture reads the same
     /// on both screens.
@@ -67,14 +69,18 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
         state: RecordingDetailState,
         actions: RecordingDetailActions,
         filmstrip: RecordingFilmstripStore,
+        livePlayback: LivePlayerModel? = nil,
         retryLive: (() -> Void)? = nil,
+        startsWithTimelineExpanded: Bool = true,
         railHeader: RailHeader = EmptyView(),
         @ViewBuilder video: () -> Video
     ) {
         self.state = state
         self.actions = actions
         self.filmstrip = filmstrip
+        self.livePlayback = livePlayback
         self.retryLive = retryLive
+        _disclosure = State(initialValue: startsWithTimelineExpanded ? .expanded : .collapsed)
         self.railHeader = railHeader
         self.video = video()
     }
@@ -85,6 +91,7 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
         // indicator's height for one frame (0.5.2 snapshot-determinism rule).
         GeometryReader { proxy in
             arrangedContent(insets: proxy.safeAreaInsets, canvas: proxy.size)
+                .animation(reduceMotion ? nil : .default, value: disclosure)
         }
     }
 
@@ -106,11 +113,11 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
     /// no matter how the *centering* math is done, since there's nowhere non-overlapping to center
     /// it into.
     private func stacked(insets: EdgeInsets, canvas: CGSize) -> some View {
-        let availableHeight = max(0, canvas.height - panelHeight)
+        let availableHeight = availableVideoHeight(in: canvas, bottomInset: insets.bottom)
         let boxWidth = min(canvas.width, availableHeight * 16 / 9)
         let boxSize = CGSize(width: boxWidth, height: boxWidth * 9 / 16)
         return growingAboveThePanel(
-            boxSize: boxSize, canvas: canvas, insetTop: insets.top, panelInsetBottom: insets.bottom, panelArrangement: .stacked
+            boxSize: boxSize, canvas: canvas, insets: insets, availableHeight: availableHeight, panelArrangement: .stacked
         )
         .auroraBackground()
         // `.top` too, not just `.bottom` — `growableSlot` inside `growingAboveThePanel` already
@@ -122,22 +129,27 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
         .overlay { surfaceHighlight }
     }
 
-    /// Unchanged from before: the picture's own aspect-fit bounds stay both the rest-state card
-    /// and the outer growth boundary here — a landscape phone's rail sits beside the video rather
-    /// than overlaying it, and the box is leading-anchored (not centered) within its row, which
-    /// `ZoomTransform`'s pan/zoom math (documented to assume content fills its own viewport) has
-    /// not been checked against; growing this one past its box is a follow-up, not this pass.
+    /// The landscape rail sits beside the video. The aspect-fit bounds remain the video's
+    /// zoom boundary, even as the rail gives space back to the picture.
     private func rail(insets: EdgeInsets) -> some View {
         HStack(spacing: 10) {
             slot()
                 .aspectRatio(16 / 9, contentMode: .fit)
                 .padding(.leading, 10)
                 .padding(.vertical, 10)
-            panel(.rail)
-                .frame(width: Self.railWidth)
-                .padding(.trailing, insets.trailing)
-                .padding(.bottom, insets.bottom)
-                .auroraSheet(edge: .trailing, showsGrabber: false)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            HStack(spacing: 0) {
+                disclosureHandle(at: .trailing)
+                if disclosure == .expanded {
+                    panel(.rail)
+                        .frame(width: Self.railWidth)
+                        .transition(.opacity)
+                }
+            }
+            .frame(maxHeight: .infinity)
+            .padding(.trailing, insets.trailing)
+            .padding(.bottom, insets.bottom)
+            .auroraSheet(edge: .trailing, showsGrabber: false)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .auroraBackground()
@@ -154,11 +166,11 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
         // Also capped by `availableHeight` — see `stacked`'s identical reasoning; a wide, short
         // iPad-landscape canvas is exactly the case where a width-only cap produces a box taller
         // than the space actually free above the panel.
-        let availableHeight = max(0, canvas.height - panelHeight)
-        let boxWidth = min(canvas.width - 40, Self.splitPanelMaxWidth, availableHeight * 16 / 9)
+        let availableHeight = availableVideoHeight(in: canvas, bottomInset: insets.bottom)
+        let boxWidth = min(max(0, canvas.width - 40), Self.splitPanelMaxWidth, availableHeight * 16 / 9)
         let boxSize = CGSize(width: boxWidth, height: boxWidth * 9 / 16)
         return growingAboveThePanel(
-            boxSize: boxSize, canvas: canvas, insetTop: insets.top, panelInsetBottom: insets.bottom, panelArrangement: .split
+            boxSize: boxSize, canvas: canvas, insets: insets, availableHeight: availableHeight, panelArrangement: .split
         )
         .auroraBackground()
         // `.top` too — see `stacked`'s identical reasoning.
@@ -174,41 +186,17 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
     /// bar's own height, via an explicit frame on `growableSlot` plus `.ignoresSafeArea(edges: .top)`
     /// — the picture is otherwise capped at the nav bar's bottom edge no matter how far zoomed, same
     /// gap `LiveVideoLayout.cardVideoSurface`'s own `growthCanvas` fixed), while the rest-state
-    /// position needs
-    /// the panel's actual rendered height, which is content-driven and not known in advance.
-    ///
-    /// That height is read via `.onGeometryChange` into `panelHeight` (`@State`, not a local —
-    /// the same reason `zoomTransform` is) — the same pattern `CameraGridView` already uses for
-    /// `headerHeight`. Two other approaches were tried and dropped first, both confirmed wrong by
-    /// a debug label rendering the live values, not just reasoned about:
-    /// - `PreferenceKey` + `.onPreferenceChange` compiled and looked plausible, but the debug label
-    ///   showed `panelHeight` permanently stuck at its `0` default — the change handler never fired
-    ///   in this view tree (a `GeometryReader` reporting through `.preference` from inside the
-    ///   panel's own `.background`, several containers deep, apparently isn't enough on its own;
-    ///   `.onGeometryChange` attached directly to the measured view has no such gap).
-    /// - `PreferenceKey` + `backgroundPreferenceValue` would have read the value within the same
-    ///   layout pass (no settle at all) had it worked, but building the video as a `.background` of
-    ///   a bare `ZStack { panel }` surfaced a worse, unrelated problem first: a bare `ZStack`
-    ///   proposes its own (canvas-sized) size to *every* child uniformly, and
-    ///   `RecordingTimelinePanel`'s content has enough internal flexibility to visibly grow into
-    ///   that oversized proposal, swallowing the whole canvas and hiding the video entirely.
-    ///   Avoiding that needs the panel back in its own `VStack` + leading `Spacer` (which measures
-    ///   the panel at its intrinsic height first, per `growingAboveThePanel` itself), which doesn't
-    ///   compose with `backgroundPreferenceValue`'s own structure.
-    ///
-    /// `.onGeometryChange` still settles a render after the panel first appears — the same
-    /// one-frame-late class of issue `body`'s own doc comment flags for safe-area insets — but in
-    /// practice this is a purely cosmetic settle (a card's rest position, not a value the user is
-    /// watching move), and the screen is already mid-navigation-push-transition when it first
-    /// appears, which masks it.
+    /// position uses the measured height of the expanded controls and the fixed height of the
+    /// handle. Keeping those measurements separate gives the picture its new position in the
+    /// same animation as the disclosure.
     private func growingAboveThePanel(
         boxSize: CGSize,
         canvas: CGSize,
-        insetTop: CGFloat,
-        panelInsetBottom: CGFloat,
+        insets: EdgeInsets,
+        availableHeight: CGFloat,
         panelArrangement: RecordingTimelinePanel<RailHeader>.Arrangement
     ) -> some View {
-        let availableHeight = max(0, canvas.height - panelHeight)
+        let insetTop = insets.top
         let topInset = max(0, (availableHeight - boxSize.height) / 2)
         // `growableSlot` gets an *explicit* frame taller than `canvas` by `insetTop` — the nav bar's
         // own height, which `canvas` (like `LiveVideoLayout`'s `restCanvas`) already excludes — plus
@@ -233,10 +221,17 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
                 .ignoresSafeArea(edges: .top)
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
-                panel(panelArrangement)
-                    .padding(.bottom, panelInsetBottom)
-                    .auroraSheet(edge: .bottom, showsGrabber: false)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { panelHeight = $0 }
+                VStack(spacing: 0) {
+                    disclosureHandle(at: .bottom)
+                    if disclosure == .expanded {
+                        panel(panelArrangement)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { expandedControlsHeight = $0 }
+                            .transition(.opacity)
+                    }
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.bottom, disclosure.additionalBottomPadding(safeAreaInset: insets.bottom))
+                .auroraSheet(edge: .bottom, showsGrabber: false)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -275,7 +270,7 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
                 clipsContent: true,
                 onTransformChange: { zoomTransform = $0 }
             ) {
-                video
+                foregroundVideo
                     .background(Color.auroraBase)
                     .clipShape(RoundedRectangle(cornerRadius: Self.videoCornerRadius * chrome.borderOpacity, style: .continuous))
             }
@@ -286,7 +281,7 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
             AuroraZoomFrame(cornerRadius: Self.videoCornerRadius, lineWidth: Self.videoRimWidth, opacity: chrome.borderOpacity * pictureOpacity)
         }
         .auroraCardGlow(opacity: chrome.borderOpacity * pictureOpacity)
-        .overlay { RecordingHeroOverlay(state: state, toggleMute: actions.toggleMute, retryLive: retryLive) }
+        .overlay { heroOverlay }
         .overlay { slotHighlight }
         .animation(slotCrossfade, value: state.slot)
     }
@@ -339,7 +334,7 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
                 restOffset: CGSize(width: 0, height: topInset),
                 onTransformChange: { zoomTransform = $0 }
             ) {
-                video
+                foregroundVideo
                     .frame(width: boxSize.width, height: boxSize.height)
                     .background(Color.auroraBase)
                     .clipShape(RoundedRectangle(cornerRadius: Self.videoCornerRadius * chrome.borderOpacity, style: .continuous))
@@ -362,7 +357,7 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
         }
         .auroraCardGlow(opacity: chrome.borderOpacity * pictureOpacity)
         .overlay(alignment: alignment) {
-            RecordingHeroOverlay(state: state, toggleMute: actions.toggleMute, retryLive: retryLive)
+            heroOverlay
                 .frame(width: boxSize.width, height: boxSize.height)
                 .offset(y: topInset)
         }
@@ -374,6 +369,23 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
         .animation(slotCrossfade, value: state.slot)
     }
 
+    @ViewBuilder private var foregroundVideo: some View {
+        if let livePlayback {
+            LiveVideoSurface(model: livePlayback)
+        } else {
+            video
+        }
+    }
+
+    private var heroOverlay: some View {
+        RecordingHeroOverlay(
+            state: state,
+            toggleMute: actions.toggleMute,
+            retryLive: retryLive,
+            livePlayback: livePlayback
+        )
+    }
+
     /// The card — picture, letterbox, rim and glow — is drawn only while there is a picture in it.
     /// Hidden, not removed: the zoom container stays in the tree so its transform survives a gap.
     private var pictureOpacity: Double {
@@ -383,6 +395,43 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
     /// One crossfade for the card and the message, both directions; cut under Reduce Motion.
     private var slotCrossfade: Animation? {
         reduceMotion ? nil : .auroraSlotCrossfade
+    }
+
+    private func availableVideoHeight(in canvas: CGSize, bottomInset: CGFloat) -> CGFloat {
+        let controlsHeight = disclosure == .expanded ? expandedControlsHeight : 0
+        let padding = disclosure.additionalBottomPadding(safeAreaInset: bottomInset)
+        return max(0, canvas.height - padding - Self.handleSize - controlsHeight)
+    }
+
+    private func disclosureHandle(at edge: AuroraSheetEdge) -> some View {
+        Button {
+            disclosure = disclosure == .expanded ? .collapsed : .expanded
+        } label: {
+            switch edge {
+            case .bottom:
+                Capsule()
+                    .fill(.auroraGrabber)
+                    .frame(width: 36, height: 5)
+                    .frame(width: 60, height: Self.handleSize)
+                    .contentShape(.rect)
+            case .trailing:
+                Capsule()
+                    .fill(.auroraGrabber)
+                    .frame(width: 5, height: 32)
+                    .frame(width: Self.handleSize, height: 64)
+                    .contentShape(.rect)
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(disclosure == .expanded ? "Hide timeline controls" : "Show timeline controls")
+        .accessibilityIdentifier("recording-timeline-disclosure")
+        .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { value in
+            let translation = CGSize(
+                width: layoutDirection == .rightToLeft ? -value.translation.width : value.translation.width,
+                height: value.translation.height
+            )
+            disclosure.applyDrag(translation, edge: edge)
+        })
     }
 
     private func panel(_ arrangement: RecordingTimelinePanel<RailHeader>.Arrangement) -> some View {

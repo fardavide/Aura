@@ -5,10 +5,10 @@ import Testing
 
 import CamerasDomain
 import CamerasEntities
-import CommonPlayer
 import ExportsDomain
 import TestDoubles
 import TimelineDomain
+@testable import CommonPlayer
 @testable import TimelinePresentation
 
 struct PlaybackSpeedTests {
@@ -176,6 +176,30 @@ struct RecordingPlayerViewModelTests {
         // then
         #expect(sut.instant == at(7330))
         #expect(isLive(sut.display))
+    }
+
+    @Test func `given a live overlay refresh when seeking into history before it finishes then the historical playhead stays put`() async throws {
+        // given
+        let clock = Clock(now)
+        let overlays = FakeCameraDayTimelineRepository(.success(activity))
+        let sut = makeViewModel(
+            segments: footage(from: 3600, to: 7300),
+            overlays: overlays,
+            startingAt: now,
+            clock: clock,
+            liveSource: CameraStreamSource(url: URL(fileURLWithPath: "/unused-live-stream.m3u8"), headers: [:])
+        )
+        await sut.loadIfNeeded()
+        try #require(isLive(sut.display))
+        clock.instant = at(7330)
+        let historicalInstant = at(7250)
+        overlays.onQuery = { [weak sut] in await sut?.seek(to: historicalInstant) }
+
+        // when
+        await sut.refreshOverlays()
+
+        // then
+        #expect(sut.instant == historicalInstant)
     }
 
     @Test func `given a failing repository when loading then it reports the failure`() async {
@@ -1287,6 +1311,47 @@ struct RecordingPlayerViewModelTests {
         // then
         #expect(player.currentItem == nil)
         #expect(!sut.isPlaying)
+    }
+
+    @Test func `given live Picture in Picture when scrubbing begins then the floating stream keeps playing`() async throws {
+        // given
+        let source = CameraStreamSource(url: URL(fileURLWithPath: "/unused-live-stream.m3u8"), headers: [:])
+        let sut = makeViewModel(segments: [], startingAt: now, liveSource: source)
+        await sut.loadIfNeeded()
+        let livePlayback = try #require(sut.livePlayback)
+        livePlayback.setPictureInPictureActive(true)
+        defer {
+            livePlayback.setPictureInPictureActive(false)
+            livePlayback.stop()
+        }
+
+        // when
+        sut.beginScrub()
+
+        // then
+        #expect(sut.livePlayback == nil)
+        #expect(livePlayback.isPlaying)
+    }
+
+    @Test func `given live Picture in Picture when a scrub settles at the live edge then inline playback rejoins the floating stream`() async throws {
+        // given
+        let source = CameraStreamSource(url: URL(fileURLWithPath: "/unused-live-stream.m3u8"), headers: [:])
+        let sut = makeViewModel(segments: [], startingAt: now, liveSource: source)
+        await sut.loadIfNeeded()
+        let floatingPlayback = try #require(sut.livePlayback)
+        floatingPlayback.setPictureInPictureActive(true)
+        defer {
+            floatingPlayback.setPictureInPictureActive(false)
+            sut.stopLivePlayback()
+        }
+
+        // when
+        sut.beginScrub()
+        sut.scrub(to: now)
+        await sut.endScrub()
+
+        // then
+        #expect(sut.livePlayback === floatingPlayback)
     }
 
     @Test func `given failed live playback when retrying through go live then a fresh item starts loading`() async throws {

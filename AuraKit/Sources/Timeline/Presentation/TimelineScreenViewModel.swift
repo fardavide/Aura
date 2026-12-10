@@ -234,6 +234,15 @@ public final class TimelineScreenViewModel {
         clock.instant >= span.end.addingTimeInterval(-Self.liveEdgeWindow)
     }
 
+    var showsLivePreviews: Bool {
+        !clock.isScrubbing && !transport.isPlaying &&
+            span.end.timeIntervalSince(clock.instant) <= Self.playheadFollowTolerance
+    }
+
+    var detailStartInstant: Date {
+        showsLivePreviews ? now() : clock.instant
+    }
+
     public func scrub(to time: Date) {
         clock.scrub(to: span.clamp(time))
     }

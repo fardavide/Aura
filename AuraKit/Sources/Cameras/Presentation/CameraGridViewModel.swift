@@ -292,7 +292,7 @@ public final class CameraGridViewModel {
         await refreshContent(for: cameras)
     }
 
-    func selectPreviewMode(_ mode: CameraPreviewMode) {
+    package func selectPreviewMode(_ mode: CameraPreviewMode) {
         applyPreviewMode(mode)
         saveCameraPreviewMode.execute(mode)
     }
@@ -328,7 +328,7 @@ public final class CameraGridViewModel {
         updatePreviewEnvironment(visibleCameraIds: onscreenCameraIds, connection: connection)
     }
 
-    func monitorWall() async {
+    package func monitorWall() async {
         async let connection: Void = monitorPreviewConnection()
         async let mode: Void = monitorPreviewMode()
         async let activity: Void = pollActivity()

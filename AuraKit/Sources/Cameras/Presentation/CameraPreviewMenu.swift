@@ -3,11 +3,16 @@ import SwiftUI
 import CommonDesign
 import SettingsDomain
 
-struct CameraPreviewMenu: View {
-    let selection: CameraPreviewMode
-    let select: (CameraPreviewMode) -> Void
+package struct CameraPreviewMenu: View {
+    private let selection: CameraPreviewMode
+    private let select: (CameraPreviewMode) -> Void
 
-    var body: some View {
+    package init(selection: CameraPreviewMode, select: @escaping (CameraPreviewMode) -> Void) {
+        self.selection = selection
+        self.select = select
+    }
+
+    package var body: some View {
         Menu {
             ForEach(CameraPreviewMode.allCases, id: \.self) { mode in
                 Button {

@@ -287,6 +287,21 @@ struct LivePlayerModelTests {
         #expect(scenario.sut.isPlaying)
     }
 
+    @Test func `given the screen closed during picture in picture when the floating window closes then the live item is released`() throws {
+        // given
+        let scenario = Scenario()
+        scenario.sut.start()
+        try #require(scenario.sut.player.currentItem != nil)
+        scenario.sut.setPictureInPictureActive(true)
+        scenario.sut.stop()
+
+        // when
+        scenario.sut.setPictureInPictureActive(false)
+
+        // then
+        #expect(scenario.sut.player.currentItem == nil)
+    }
+
     @Test func `given a replacement stream when the old item reports playback or failure then the new stream is unchanged`() throws {
         // given
         let scenario = Scenario()
@@ -340,7 +355,6 @@ struct LivePlayerModelTests {
         _ = await requests.next()
         let stale = try #require(scenario.sut.playbackDeadline)
         scenario.sut.retry()
-        scenario.keepCurrentAssetLoading()
         _ = await requests.next()
 
         // when
@@ -477,24 +491,23 @@ struct LivePlayerModelTests {
     @MainActor
     private struct Scenario {
         let sut: LivePlayerModel
-        let assetLoader = FakePendingLiveAssetLoader()
 
         init(
             url: URL = URL(string: "aura-test://live/stream.m3u8")!,
             wait: @escaping @MainActor (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
         ) {
+            let assetLoader = FakePendingLiveAssetLoader()
             sut = LivePlayerModel(
                 url: url,
                 headers: ["Authorization": "Basic ZHJpdmV3YXk="],
-                waitForPlayback: wait
+                waitForPlayback: wait,
+                makeItem: { url, headers in
+                    let asset = makeAuthedAsset(url: url, headers: headers)
+                    // Set the delegate before AVPlayer sees the item and begins native loading.
+                    asset.resourceLoader.setDelegate(assetLoader, queue: .main)
+                    return AVPlayerItem(asset: asset)
+                }
             )
-            keepCurrentAssetLoading()
-        }
-
-        func keepCurrentAssetLoading() {
-            let asset = sut.player.currentItem?.asset as? AVURLAsset
-            #expect(asset != nil)
-            asset?.resourceLoader.setDelegate(assetLoader, queue: .main)
         }
     }
 }

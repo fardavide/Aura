@@ -9,9 +9,35 @@ import TestDoubles
 import TimelineDomain
 @testable import TimelinePresentation
 
-// The hero-selection and alert-badge slice of `TimelineScreenViewModel` — kept apart from
+// The grid behavior of `TimelineScreenViewModel` — kept apart from
 // `TimelinePresentationTests.swift`'s own `TimelineScreenViewModelTests` (load/refresh/ordering)
 // so neither file has to guess the other's naming.
+
+@MainActor
+struct TimelinePreviewRoutingTests {
+    @Test func `given a live wall when scrubbing into recent history and back then previews follow the settled playhead`() async {
+        // given
+        let scenario = Scenario(cameras: [driveway], timeline: emptyTimeline, now: now)
+        await scenario.sut.load()
+        #expect(scenario.sut.showsLivePreviews)
+
+        // when
+        scenario.sut.clock.beginScrub()
+        scenario.sut.scrub(to: now.addingTimeInterval(-5))
+        scenario.sut.clock.endScrub()
+
+        // then
+        #expect(!scenario.sut.showsLivePreviews)
+
+        // when
+        scenario.sut.clock.beginScrub()
+        scenario.sut.scrub(to: now)
+        scenario.sut.clock.endScrub()
+
+        // then
+        #expect(scenario.sut.showsLivePreviews)
+    }
+}
 
 @MainActor
 struct TimelineHeroCameraTests {
