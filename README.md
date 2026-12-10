@@ -5,14 +5,12 @@ single-user companion app and portfolio piece.
 
 ## Features
 
-- **Cameras** — live grid of all cameras, with a user-defined order; tap a tile for fullscreen
-  live playback (go2rtc HLS via AVFoundation) with Picture-in-Picture on iOS and pinch-to-zoom + pan.
-- **Timeline** — a synced multi-camera scrub view: preview tiles over a single continuous
-  scrollable timeline with an activity histogram (Liquid Glass), Hour/Day/Week zoom, and a
-  30-second live-edge auto-refresh. Play/pause and 1–8× run every camera's full-resolution
-  recording forward together. Tap a tile for **that camera on its own time axis**: a day-overview
-  bar, a scrubbable activity track with a fixed centre playhead, Hour/Day/Week zoom, and a transport
-  that jumps between activity. iPhone landscape gets a dedicated side-by-side layout throughout.
+- **Cameras** — a live wall with a camera summary, group filters, and a saved preview mode.
+  Scrub one shared timeline to browse all cameras at the same instant, or play their recordings
+  together at 1–8×. The activity histogram refreshes every 30 seconds at the live edge.
+- **Camera detail** — watch live, scrub one camera’s recordings, jump between activity markers,
+  or export a clip. Collapse the timeline controls, pinch to zoom and pan, and use live
+  Picture in Picture where the device supports it. iPhone landscape has a side-by-side layout.
 - **Events** — detection event list (thumbnail, label, camera, time) with recorded-clip playback,
   paging back through history as you scroll. On a Frigate+ server, each event can be confirmed or
   reported as a false positive.
@@ -45,7 +43,7 @@ CI builds both platforms and runs the tests on every push/PR to `main`.
 
 ## Changelog
 
-### 0.10.2 — 2026-12-09
+### 1.0.0 — 2026-12-10
 
 - **Cameras and Timeline are together.** Open to your camera wall, choose how previews update,
   and scrub back through recordings from the same tab.
