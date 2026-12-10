@@ -18,6 +18,15 @@ import TimelinePresentation
 @MainActor
 struct RecordingPlayerSnapshotTests {
 
+    @Test func `given collapsed timeline controls then the handle stays beside the video`() {
+        let view = recordingDetailScreen(
+            state: detailState(),
+            startsWithTimelineExpanded: false
+        ) { Color.black }
+
+        assertScreenSnapshot(view, named: "detail-collapsed")
+    }
+
     @Test func `given live playback fails then the error and retry fit the video slot`() {
         // given
         let view = recordingDetailScreen(
@@ -143,14 +152,20 @@ private func recordingDetail(state: RecordingDetailState) -> some View {
 /// compact height (as production does) keeps `.rail`'s baselines exactly as they were.
 @MainActor
 func recordingDetailScreen<Video: View>(
-    state: RecordingDetailState, retryLive: (() -> Void)? = nil, @ViewBuilder video: () -> Video
+    state: RecordingDetailState,
+    retryLive: (() -> Void)? = nil,
+    startsWithTimelineExpanded: Bool = true,
+    @ViewBuilder video: () -> Video
 ) -> some View {
-    RecordingDetailScreen(state: state, retryLive: retryLive, video: video())
+    RecordingDetailScreen(
+        state: state, retryLive: retryLive, startsWithTimelineExpanded: startsWithTimelineExpanded, video: video()
+    )
 }
 
 struct RecordingDetailScreen<Video: View>: View {
     let state: RecordingDetailState
     let retryLive: (() -> Void)?
+    let startsWithTimelineExpanded: Bool
     let video: Video
 
     #if os(iOS)
@@ -159,7 +174,13 @@ struct RecordingDetailScreen<Video: View>: View {
 
     var body: some View {
         NavigationStack {
-            RecordingDetailLayout(state: state, actions: .inert, filmstrip: emptyFilmstrip(), retryLive: retryLive) { video }
+            RecordingDetailLayout(
+                state: state,
+                actions: .inert,
+                filmstrip: emptyFilmstrip(),
+                retryLive: retryLive,
+                startsWithTimelineExpanded: startsWithTimelineExpanded
+            ) { video }
                 .navigationTitle(state.cameraName)
                 #if os(iOS)
                 .navigationBarTitleDisplayMode(.inline)
