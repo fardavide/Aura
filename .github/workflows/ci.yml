@@ -74,6 +74,8 @@ jobs:
             CODE_SIGN_IDENTITY="" CODE_SIGNING_REQUIRED=NO CODE_SIGNING_ALLOWED=NO
       - name: Install and launch the Xcode 27-built app on iOS 26
         run: |
+          # The simulator can be shut down by the time the build finishes.
+          xcrun simctl bootstatus '${{ steps.simulator.outputs.simulator_id }}' -b -d
           xcrun simctl install '${{ steps.simulator.outputs.simulator_id }}' MinimumIosApp/Build/Products/Debug-iphonesimulator/Aura.app
           xcrun simctl launch '${{ steps.simulator.outputs.simulator_id }}' "$(/usr/libexec/PlistBuddy -c 'Print CFBundleIdentifier' MinimumIosApp/Build/Products/Debug-iphonesimulator/Aura.app/Info.plist)"
       - name: Diagnose live-player tests on iOS 26
@@ -105,13 +107,16 @@ jobs:
 
   # Liquid-Glass screenshot tests (app-hosted AuraTests target, iOS-only). Isolated on purpose:
   # the reference PNGs are recorded locally and their rendering is environment-sensitive
-  # (precision 0.98 area budget / perceptualPrecision 0.87 = ΔE 13 — see decisions.md) — keeping them in their own job means a snapshot
-  # diff never masks a real unit/build failure. If the runner's rendering drifts past tolerance,
-  # re-record baselines locally (see /build-test) and commit. This job GATES the PR.
-  snapshot-tests:
-    name: Snapshot tests (iOS)
+  # (precision 0.98 area budget / perceptualPrecision 0.87 = ΔE 13). Separate jobs keep snapshot
+  # failures visible alongside unit/build failures. The aggregate snapshot check gates the PR.
+  snapshot-test-shards:
+    name: iOS snapshot shard ${{ matrix.shard }}
     runs-on: xcode-27
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1]
     steps:
       - uses: actions/checkout@v4
       - uses: ./.github/actions/select-xcode
@@ -130,16 +135,26 @@ jobs:
       - name: Prepare iOS 27 snapshot simulator
         id: simulator
         run: bash .github/scripts/prepare-snapshot-simulator.sh
-      - name: Run snapshot tests
+      - name: Build snapshot tests
         run: |
-          xcodebuild test \
+          xcodebuild build-for-testing \
             -scheme Aura \
-            -only-testing:AuraTests \
             -destination 'platform=iOS Simulator,id=${{ steps.simulator.outputs.simulator_id }},OS=27.0' \
             -jobs 4 \
-            -parallel-testing-enabled NO \
-            -resultBundlePath SnapshotResults.xcresult \
+            -derivedDataPath SnapshotBuild \
             -clonedSourcePackagesDirPath SourcePackages
+      - name: Run and verify snapshot shard
+        run: |
+          bash .github/scripts/run-snapshot-shard.sh \
+            '${{ steps.simulator.outputs.simulator_id }}' \
+            '${{ matrix.shard }}' SnapshotBuild/Build/Products SnapshotShard
+      - name: Upload verified snapshot inventory
+        uses: actions/upload-artifact@v4
+        with:
+          name: snapshot-shard-inventory-${{ matrix.shard }}
+          path: SnapshotShard/receipt-${{ matrix.shard }}.json
+          if-no-files-found: error
+          overwrite: true
       # On a mismatch the suite writes each freshly-rendered screen to AuraTests/__SnapshotFailures__/
       # (SnapshotSupport.swift pins SNAPSHOT_ARTIFACTS there). Pair each with its committed baseline and
       # emit a small self-contained HTML report — expected vs actual side by side plus an in-browser
@@ -156,7 +171,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: snapshot-diffs
+          name: snapshot-diffs-${{ matrix.shard }}
           path: snapshot-report
           retention-days: 7
           if-no-files-found: warn
@@ -165,7 +180,31 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: snapshot-results
-          path: SnapshotResults.xcresult
+          name: snapshot-results-${{ matrix.shard }}
+          path: SnapshotShard/tests.xcresult
           retention-days: 7
           if-no-files-found: warn
+
+  snapshot-tests:
+    name: Snapshot tests (iOS)
+    needs: snapshot-test-shards
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require both snapshot shards to pass
+        env:
+          SHARD_RESULT: ${{ needs.snapshot-test-shards.result }}
+        run: test "$SHARD_RESULT" = success
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github/scripts/snapshot_shards.py
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: snapshot-shard-inventory-*
+          merge-multiple: true
+          path: SnapshotInventories
+      - name: Verify the full snapshot test inventory
+        run: |
+          python3 .github/scripts/snapshot_shards.py combine \
+            SnapshotInventories/receipt-0.json SnapshotInventories/receipt-1.json
