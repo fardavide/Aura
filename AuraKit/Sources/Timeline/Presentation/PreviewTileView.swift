@@ -65,6 +65,9 @@ struct PreviewTileView: View {
         .onChange(of: transport.speed) { _, speed in
             viewModel.select(speed)
         }
+        .onDisappear {
+            viewModel.endPlayback(at: clock.instant)
+        }
     }
 
     /// The plain 1pt tile border — the outline every tile keeps whether or not it has a picture,

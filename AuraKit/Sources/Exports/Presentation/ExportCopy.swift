@@ -16,7 +16,7 @@ enum ExportCopy {
     static let cancelledNotice = "Download cancelled"
     static let updating = "Updating"
     static let serverSettings = "Server settings"
-    static let openTimeline = "Open Timeline"
+    static let openTimeline = "Open Cameras"
 
     static let emptyTitle = "No exports yet"
     /// Reworded from the approved design, which pointed at a Clip… control on the Timeline tab.

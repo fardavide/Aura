@@ -248,7 +248,7 @@ let package = Package(
             // from this screen. Presentation depends on the use case, never on ExportsData or the
             // repository behind it (issue #57).
             dependencies: [
-                "TimelineDomain", "CamerasDomain", "CamerasEntities", "SettingsDomain",
+                "TimelineDomain", "CamerasDomain", "CamerasEntities", "CamerasPresentation", "SettingsDomain",
                 "ExportsDomain", "CommonPlayer", "CommonDesign",
             ],
             path: "Sources/Timeline/Presentation"

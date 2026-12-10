@@ -38,6 +38,8 @@ settings remain unchanged, and each port remains editable independently. The use
 confirmed that entering 1984 restored playback after updating to 0.8.0.
 
 ## Done
+- **One Cameras tab.** The default tab combines the wall summary, camera groups and preview
+  setting with the synchronized timeline and a shared camera detail.
 - **Live Picture in Picture in Timeline Detail.** The detail uses Camera Detail’s live video
   surface. A floating stream survives scrubbing, reconnects when the user returns to Live,
   and releases when closed after the detail has detached it.

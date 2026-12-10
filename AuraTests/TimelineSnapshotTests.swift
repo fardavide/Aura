@@ -64,18 +64,17 @@ struct TimelineScreenSnapshotTests {
         assertScreenSnapshot(view, named: "failed")
     }
 
-    // The six states above settle every tile to `.unavailable` (no clips, no frames, no image), so
-    // none of them photograph the footage-bearing chrome (scrim, name, clock, badge) or the hero
-    // swap — this is the one state that does.
+    // Historical footage with an alert exercises the camera name, clock, badge and hero order.
     @Test func `given an alerting camera when ready then it matches the reference`() async {
         // given — deterministic footage on every tile, plus an in-progress alert on front_door
         // (not the first camera), so the hero swap and the badge both render
         let previews = FakeCameraPreviewProvider(
-            frames: [PreviewFrame(camera: CameraName("front_door"), time: snapshotNow, fileName: "preview_front_door-1.webp")]
+            frames: [PreviewFrame(camera: CameraName("front_door"), time: snapshotNow.addingTimeInterval(-2), fileName: "preview_front_door-1.webp")]
         )
         let view = await timelineScreen(
             cameras: .success(snapshotCameras()),
             timeline: .success(heroAlertTimelineFixture()),
+            historical: true,
             previews: previews,
             imageLoader: FakePreviewImageLoader(image: solidPreviewPng)
         )
@@ -88,7 +87,12 @@ struct TimelineScreenSnapshotTests {
         // given — every tile's clips read fails, so `loadFromScratch` lands on `display = .failed`
         let previews = FakeCameraPreviewProvider()
         previews.clipsResult = .failure(.unreachable)
-        let view = await timelineScreen(cameras: .success(snapshotCameras()), timeline: .success(quietTimelineFixture()), previews: previews)
+        let view = await timelineScreen(
+            cameras: .success(snapshotCameras()),
+            timeline: .success(quietTimelineFixture()),
+            historical: true,
+            previews: previews
+        )
 
         // then
         assertScreenSnapshot(view, named: "ready-tile-failed")

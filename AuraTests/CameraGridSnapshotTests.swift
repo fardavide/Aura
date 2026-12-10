@@ -118,28 +118,14 @@ private func cameraGridScreen(
     storage: RecordingStorage? = nil,
     selectedGroup: String? = nil
 ) async -> some View {
-    let settings = FakeSettingsRepository()
-    let viewModel = CameraGridViewModel(
-        observeCameras: ObserveCameras(
-            getCameras: GetCameras(repository: FakeCamerasRepository(cameras)),
-            observeCameraOrder: ObserveCameraOrder(repository: settings)
-        ),
-        observeDynamicCameraOrder: ObserveDynamicCameraOrder(repository: settings),
-        observeCameraPreviewMode: ObserveCameraPreviewMode(repository: settings),
-        saveCameraPreviewMode: SaveCameraPreviewMode(repository: settings),
-        getCameraActivity: GetCameraActivity(repository: FakeCameraActivityRepository(.success(activity))),
-        observeCameraGroups: ObserveCameraGroups(repository: FakeCameraGroupsRepository(groups)),
-        getTodayEventCounts: GetTodayEventCounts(
-            repository: FakeTodayEventsRepository(.success(today)), now: { snapshotNow }
-        ),
-        observeRecordingStorage: ObserveRecordingStorage(
-            repository: FakeRecordingStorageRepository(storage)
-        ),
-        imageLoader: FakeCameraImageLoader(image: reachable ? Data([0x01]) : nil),
-        streamProvider: FakeCameraStreamProvider(),
-        observePreviewConnections: { AsyncStream { $0.finish() } }
+    let viewModel = await cameraWallFixture(
+        cameras: cameras,
+        image: reachable ? Data([0x01]) : nil,
+        activity: activity,
+        groups: groups,
+        today: today,
+        storage: storage
     )
-    await viewModel.load()
     viewModel.selectGroup(selectedGroup)
 
     return CameraGridView(

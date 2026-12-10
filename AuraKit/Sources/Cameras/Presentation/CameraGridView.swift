@@ -70,10 +70,9 @@ public struct CameraGridView<CameraTimeline: View>: View {
         ZStack(alignment: .top) {
             VStack(alignment: .leading, spacing: verticalSizeClass == .compact ? 8 : 12) {
                 Color.clear.frame(height: headerHeight)
-                if viewModel.hasSummaryChips {
-                    summaryChips(leadingPadding: contentPadding)
+                CameraWallInformation(viewModel: viewModel, leadingPadding: contentPadding) { camera in
+                    detailPath.append(camera)
                 }
-                groupChipsRow
                 content
             }
             header
@@ -87,30 +86,6 @@ public struct CameraGridView<CameraTimeline: View>: View {
                 CameraPreviewMenu(selection: viewModel.previewMode, select: viewModel.selectPreviewMode)
             }
         })
-    }
-
-    private func summaryChips(leadingPadding: CGFloat) -> some View {
-        CameraSummaryChips(
-            rightNow: viewModel.rightNow,
-            todayChipText: viewModel.todayChipText,
-            todayBreakdownText: viewModel.todayBreakdownText,
-            freeBytes: viewModel.storage?.freeBytes,
-            retentionChipText: viewModel.retentionChipText,
-            offlineChipText: viewModel.offlineChipText,
-            leadingPadding: leadingPadding
-        )
-    }
-
-
-    @ViewBuilder private var groupChipsRow: some View {
-        if !viewModel.groups.isEmpty {
-            GroupChips(
-                groups: viewModel.groups,
-                selected: viewModel.selectedGroupName,
-                onSelect: viewModel.selectGroup,
-                leadingPadding: contentPadding
-            )
-        }
     }
 
     @ViewBuilder private var content: some View {
@@ -161,29 +136,14 @@ public struct CameraGridView<CameraTimeline: View>: View {
         CameraWallLayout(style: wallStyle, spacing: 12) {
             ForEach(wallStyle.hasHero ? viewModel.wallCameras : viewModel.visibleCameras) { camera in
                 NavigationLink(value: camera) {
-                    CameraTileView(
+                    CameraWallTile(
+                        viewModel: viewModel,
                         camera: camera,
-                        activity: viewModel.activity(for: camera),
-                        isOffline: viewModel.isOffline(camera),
-                        imageData: viewModel.previewImage(for: camera),
-                        style: wallStyle.hasHero && camera.id == viewModel.heroCamera?.id ? .hero : .tile,
-                        previewStatus: viewModel.previewStatus(for: camera),
-                        liveSource: isPreviewWallActive ? viewModel.livePreviewSource(for: camera) : nil,
-                        onPlaybackStateChange: { state in
-                            switch state {
-                            case .playing: viewModel.reportLivePreviewReady(for: camera.id)
-                            case .loading: viewModel.reportLivePreviewBuffering(for: camera.id)
-                            case .paused: viewModel.reportLivePreviewStopped(for: camera.id)
-                            case .failed: viewModel.reportLivePreviewFailure(for: camera.id)
-                            }
-                        }
+                        isHero: wallStyle.hasHero && camera.id == viewModel.heroCamera?.id,
+                        isActive: isPreviewWallActive
                     )
                 }
                 .buttonStyle(.plain)
-                .onScrollVisibilityChange(threshold: 0.2) {
-                    viewModel.setPreviewVisibility($0, for: camera.id)
-                }
-                .onDisappear { viewModel.setPreviewVisibility(false, for: camera.id) }
             }
         }
         .animation(.auroraHeroSwap, value: viewModel.heroCamera)

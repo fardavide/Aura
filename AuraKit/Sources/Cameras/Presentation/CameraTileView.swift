@@ -5,6 +5,53 @@ import CamerasEntities
 import CommonDesign
 import CommonPlayer
 
+/// A wall tile and the visibility that lets it borrow a live preview from the camera wall.
+package struct CameraWallTile: View {
+    private let viewModel: CameraGridViewModel
+    private let camera: Camera
+    private let isHero: Bool
+    private let isActive: Bool
+    @State private var isVisible = false
+
+    package init(viewModel: CameraGridViewModel, camera: Camera, isHero: Bool, isActive: Bool) {
+        self.viewModel = viewModel
+        self.camera = camera
+        self.isHero = isHero
+        self.isActive = isActive
+    }
+
+    package var body: some View {
+        CameraTileView(
+            camera: camera,
+            activity: viewModel.activity(for: camera),
+            isOffline: viewModel.isOffline(camera),
+            imageData: viewModel.previewImage(for: camera),
+            style: isHero ? .hero : .tile,
+            previewStatus: viewModel.previewStatus(for: camera),
+            liveSource: isActive ? viewModel.livePreviewSource(for: camera) : nil,
+            onPlaybackStateChange: { state in
+                switch state {
+                case .playing: viewModel.reportLivePreviewReady(for: camera.id)
+                case .loading: viewModel.reportLivePreviewBuffering(for: camera.id)
+                case .paused: viewModel.reportLivePreviewStopped(for: camera.id)
+                case .failed: viewModel.reportLivePreviewFailure(for: camera.id)
+                }
+            }
+        )
+        .onScrollVisibilityChange(threshold: 0.2) {
+            isVisible = $0
+            viewModel.setPreviewVisibility($0 && isActive, for: camera.id)
+        }
+        .onChange(of: isActive) { _, active in
+            viewModel.setPreviewVisibility(isVisible && active, for: camera.id)
+        }
+        .onDisappear {
+            isVisible = false
+            viewModel.setPreviewVisibility(false, for: camera.id)
+        }
+    }
+}
+
 /// A still stays behind the video so the tile can keep showing a picture while live playback loads.
 struct CameraTileView: View {
     let camera: Camera

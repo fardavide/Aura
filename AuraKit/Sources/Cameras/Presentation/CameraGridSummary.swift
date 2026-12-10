@@ -3,6 +3,46 @@ import SwiftUI
 import CamerasDomain
 import CommonDesign
 
+package struct CameraWallInformation: View {
+    private let viewModel: CameraGridViewModel
+    private let leadingPadding: CGFloat
+    private let onOpenCamera: (Camera) -> Void
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+
+    package init(viewModel: CameraGridViewModel, leadingPadding: CGFloat, onOpenCamera: @escaping (Camera) -> Void) {
+        self.viewModel = viewModel
+        self.leadingPadding = leadingPadding
+        self.onOpenCamera = onOpenCamera
+    }
+
+    package var body: some View {
+        if viewModel.hasSummaryChips || !viewModel.groups.isEmpty {
+            VStack(alignment: .leading, spacing: verticalSizeClass == .compact ? 8 : 12) {
+                if viewModel.hasSummaryChips {
+                    CameraSummaryChips(
+                        rightNow: viewModel.rightNow,
+                        todayChipText: viewModel.todayChipText,
+                        todayBreakdownText: viewModel.todayBreakdownText,
+                        freeBytes: viewModel.storage?.freeBytes,
+                        retentionChipText: viewModel.retentionChipText,
+                        offlineChipText: viewModel.offlineChipText,
+                        leadingPadding: leadingPadding,
+                        onOpenCamera: onOpenCamera
+                    )
+                }
+                if !viewModel.groups.isEmpty {
+                    GroupChips(
+                        groups: viewModel.groups,
+                        selected: viewModel.selectedGroupName,
+                        onSelect: viewModel.selectGroup,
+                        leadingPadding: leadingPadding
+                    )
+                }
+            }
+        }
+    }
+}
+
 /// The group filter chips above the grid: "All" plus one per configured camera group. Selecting a
 /// chip filters the tiles to that group; "All" clears the filter. Scrolls horizontally so a long
 /// group list never wraps. `leadingPadding` matches the screen's own edge (`CameraSummaryChips`
@@ -58,6 +98,7 @@ struct CameraSummaryChips: View {
     let retentionChipText: String?
     let offlineChipText: String?
     let leadingPadding: CGFloat
+    let onOpenCamera: (Camera) -> Void
 
     // Byte counts read the environment locale (not the process one) so they localize with the app
     // and render deterministically under the pinned snapshot locale.
@@ -86,7 +127,9 @@ struct CameraSummaryChips: View {
     }
 
     private func activityChip(_ rightNow: CameraGridViewModel.RightNow) -> some View {
-        NavigationLink(value: rightNow.camera) {
+        Button {
+            onOpenCamera(rightNow.camera)
+        } label: {
             HStack(spacing: 6) {
                 Circle().frame(width: 6, height: 6)
                 Text(rightNow.label)
