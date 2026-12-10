@@ -55,7 +55,7 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
     @State private var zoomTransform = ZoomTransform.standard()
     @State private var disclosure: RecordingTimelineDisclosure
     @State private var expandedControlsHeight: CGFloat?
-    @GestureState(resetTransaction: Transaction(animation: .default)) private var disclosureDrag = CGSize.zero
+    @GestureState private var disclosureDrag: CGSize?
 
     private static var railWidth: CGFloat { 168 }
     private static var splitPanelMaxWidth: CGFloat { 1_100 }
@@ -90,7 +90,7 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
         // indicator's height for one frame (0.5.2 snapshot-determinism rule).
         GeometryReader { proxy in
             arrangedContent(insets: proxy.safeAreaInsets, canvas: proxy.size)
-                .animation(reduceMotion ? nil : .default, value: disclosure)
+                .modifier(TimelineDisclosureMotion(disclosure: disclosure, translation: disclosureDrag))
         }
     }
 

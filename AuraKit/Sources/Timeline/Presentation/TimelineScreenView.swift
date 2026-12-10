@@ -29,7 +29,7 @@ public struct TimelineScreenView: View {
     @State private var tiles = TileStore()
     @State private var cardHeight: CGFloat?
     @State private var disclosure: RecordingTimelineDisclosure
-    @GestureState(resetTransaction: Transaction(animation: .default)) private var disclosureDrag = CGSize.zero
+    @GestureState private var disclosureDrag: CGSize?
     @State private var openedRecording: RecordingRoute?
     @Environment(\.scenePhase) private var scenePhase
     // Pinned outside the grid's ScrollView (except over the side-by-side grid — see `showsHeader`),
@@ -215,7 +215,7 @@ public struct TimelineScreenView: View {
                 bottomCard(cameras: cameras, timeline: timeline)
             }
         }
-        .animation(.default, value: disclosure)
+        .modifier(TimelineDisclosureMotion(disclosure: disclosure, translation: disclosureDrag))
     }
 
     private func bottomCard(cameras: [Camera], timeline: DayTimeline) -> some View {

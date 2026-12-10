@@ -6,9 +6,9 @@ enum RecordingTimelineDisclosure {
     case expanded
     case collapsed
 
-    func visibleControlsExtent(fullExtent: CGFloat, translation: CGSize, edge: AuroraSheetEdge) -> CGFloat {
+    func visibleControlsExtent(fullExtent: CGFloat, translation: CGSize?, edge: AuroraSheetEdge) -> CGFloat {
         let startingExtent = self == .expanded ? fullExtent : 0
-        return min(fullExtent, max(0, startingExtent - distanceAlongEdge(translation, edge: edge)))
+        return min(fullExtent, max(0, startingExtent - distanceAlongEdge(translation ?? .zero, edge: edge)))
     }
 
     mutating func settleDrag(_ translation: CGSize, predicted: CGSize, fullExtent: CGFloat, edge: AuroraSheetEdge) {

@@ -5,6 +5,10 @@ import CommonDesign
 @testable import TimelinePresentation
 
 struct RecordingTimelineDisclosureTests {
+    @Test @MainActor func `given Reduce Motion when the timeline settles then it does not animate`() {
+        #expect(TimelineDisclosureMotion.settleAnimation(reduceMotion: true, translation: nil) == nil)
+    }
+
     @Test(arguments: [AuroraSheetEdge.bottom, .trailing])
     func `given an expanded timeline when dragging partway toward the edge then its visible controls move by the drag distance`(edge: AuroraSheetEdge) {
         // given
