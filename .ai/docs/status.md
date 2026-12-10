@@ -38,6 +38,9 @@ settings remain unchanged, and each port remains editable independently. The use
 confirmed that entering 1984 restored playback after updating to 0.8.0.
 
 ## Done
+- **Cameras 1.0.1.** The preview selector sits beside Settings, startup keeps the wall at Live,
+  and synchronized wall playback stays muted. The wall and camera detail timeline handles follow
+  a drag on both layout axes.
 - **One Cameras tab.** The default tab combines the wall summary, camera groups and preview
   setting with the synchronized timeline and a shared camera detail.
 - **Live Picture in Picture in Timeline Detail.** The detail uses Camera Detail’s live video

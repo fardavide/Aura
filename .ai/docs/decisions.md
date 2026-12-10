@@ -99,3 +99,4 @@ decision that supersedes an earlier one so readers can find the current rule and
 - [0091](decisions/0091-recording-detail-timeline-disclosure.md) Collapse recording controls to a handle at the bottom or trailing edge while playback stays in place.
 - [0092](decisions/0092-timeline-live-picture-in-picture.md) Share the live video surface with Timeline Detail and keep the floating stream playing through timeline seeks.
 - [0093](decisions/0093-cameras-and-timeline-share-a-tab.md) Open Cameras at the live edge and keep camera filters and summary above the timeline.
+- [0094](decisions/0094-camera-wall-previews-and-timeline-handles.md) Keep the wall silent and give both timeline panels a handle that follows the drag.

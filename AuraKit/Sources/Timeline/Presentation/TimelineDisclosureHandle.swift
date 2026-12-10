@@ -1,0 +1,47 @@
+import SwiftUI
+
+import CommonDesign
+
+struct TimelineDisclosureHandle: View {
+    let edge: AuroraSheetEdge
+    let controlsExtent: CGFloat
+    let identifier: String
+    @Binding var disclosure: RecordingTimelineDisclosure
+    let drag: GestureState<CGSize>
+
+    @Environment(\.layoutDirection) private var layoutDirection
+
+    static let size: CGFloat = 44
+
+    var body: some View {
+        Button {
+            disclosure = disclosure == .expanded ? .collapsed : .expanded
+        } label: {
+            Capsule()
+                .fill(.auroraGrabber)
+                .frame(width: edge == .bottom ? 36 : 5, height: edge == .bottom ? 5 : 32)
+                .frame(width: edge == .bottom ? 60 : Self.size, height: edge == .bottom ? Self.size : 64)
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(disclosure == .expanded ? "Hide timeline controls" : "Show timeline controls")
+        .accessibilityIdentifier(identifier)
+        // The grip moves with the pointer. A local coordinate space would measure from its moving origin.
+        .highPriorityGesture(DragGesture(minimumDistance: 8, coordinateSpace: .global)
+            .updating(drag) { value, translation, transaction in
+                transaction.animation = nil
+                translation = oriented(value.translation)
+            }
+            .onEnded { value in
+                disclosure.settleDrag(
+                    oriented(value.translation), predicted: oriented(value.predictedEndTranslation),
+                    fullExtent: controlsExtent, edge: edge
+                )
+            }
+        )
+    }
+
+    private func oriented(_ translation: CGSize) -> CGSize {
+        CGSize(width: layoutDirection == .rightToLeft ? -translation.width : translation.width, height: translation.height)
+    }
+}

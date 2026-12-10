@@ -33,8 +33,7 @@ public enum AuroraSheetEdge: Sendable {
 }
 
 extension View {
-    /// `showsGrabber` is false for a sheet that is not dismissable by drag (the Timeline tab's
-    /// inline card) — a grabber advertises a drag that would do nothing.
+    /// Omit the decorative grabber when the sheet supplies an interactive handle.
     public func auroraSheet(edge: AuroraSheetEdge, showsGrabber: Bool = true) -> some View {
         modifier(AuroraSheetModifier(edge: edge, showsGrabber: showsGrabber))
     }
