@@ -46,7 +46,7 @@ public struct LiveVideoView: View {
             areControlsVisible: areControlsVisible,
             onSingleTap: arrangement.autoHidesControls ? toggleControls : {}
         ) {
-            LivePlayerView(model: model)
+            LiveVideoSurface(model: model)
         }
         .opacity(model.state == .failed ? 0 : 1)
         .allowsHitTesting(model.state != .failed)

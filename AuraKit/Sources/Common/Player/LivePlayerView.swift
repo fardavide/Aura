@@ -6,6 +6,20 @@ import UIKit
 import AppKit
 #endif
 
+/// The live detail's inline video surface, with Picture in Picture attached to the visible layer.
+public struct LiveVideoSurface: View {
+    private let model: LivePlayerModel
+
+    public init(model: LivePlayerModel) {
+        self.model = model
+    }
+
+    public var body: some View {
+        LivePlayerView(model: model)
+            .id(ObjectIdentifier(model))
+    }
+}
+
 /// Renders the live video and nothing else — a bare `AVPlayerLayer`, no transport controls and no
 /// built-in gestures. This is the one view placed inside `ZoomableContainer`, so the zoom's
 /// `scaleEffect` scales only the video pixels; the overlay controls are siblings that never scale.

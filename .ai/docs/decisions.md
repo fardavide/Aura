@@ -97,3 +97,4 @@ decision that supersedes an earlier one so readers can find the current rule and
 - [0089](decisions/0089-recheck-ios-26-simulator-before-install.md) Ensure the iOS 26 device is booted and ready again immediately before installing the built app.
 - [0090](decisions/0090-shard-ios-snapshots-across-isolated-runners.md) Balance whole snapshot suites across two isolated runners and require a complete test inventory.
 - [0091](decisions/0091-recording-detail-timeline-disclosure.md) Collapse recording controls to a handle at the bottom or trailing edge while playback stays in place.
+- [0092](decisions/0092-timeline-live-picture-in-picture.md) Share the live video surface with Timeline Detail and keep the floating stream playing through timeline seeks.

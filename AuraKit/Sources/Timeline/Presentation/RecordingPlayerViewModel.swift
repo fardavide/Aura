@@ -181,7 +181,8 @@ public final class RecordingPlayerViewModel {
     /// the user made while it was in flight — is dropped instead of yanking the playhead back.
     private var loadGeneration = 0
     private var isRecordingPlaying = false
-    private var livePlayback: LivePlayerModel?
+    private(set) var livePlayback: LivePlayerModel?
+    @ObservationIgnored private weak var floatingLivePlayback: LivePlayerModel?
     @ObservationIgnored private var player: AVPlayer?
     @ObservationIgnored private let playbackMute: PlaybackMute
     @ObservationIgnored private var timeObserver: Any?
@@ -545,10 +546,11 @@ public final class RecordingPlayerViewModel {
         case .ready, .live, .noFootage, .failed: loadGeneration += 1
         case .loading: break
         }
-        setPlaying(false)
         if livePlayback != nil {
             detachPlayer()
             isRecordingPlaying = false
+        } else {
+            setPlaying(false)
         }
         scrubPreview.scrub(to: instant)
     }
@@ -596,10 +598,6 @@ public final class RecordingPlayerViewModel {
     }
 
     public func goLive() async {
-        if let livePlayback, livePlayback.state == .failed {
-            livePlayback.retry()
-            return
-        }
         await seek(to: span.end)
         // The wall clock runs ahead of the newest recorded frame — segments land seconds late —
         // so the edge itself usually has no footage. Park a hair inside the newest clip instead,
@@ -805,15 +803,24 @@ public final class RecordingPlayerViewModel {
     }
 
     private func showLive(_ source: CameraStreamSource) {
+        if let livePlayback {
+            if livePlayback.state == .failed { livePlayback.retry() }
+            return
+        }
         let shouldPlay = isPlaying
         detachPlayer()
-        let livePlayback = LivePlayerModel(url: source.url, headers: source.headers, playbackMute: playbackMute)
+        let livePlayback: LivePlayerModel
+        if let floatingLivePlayback, floatingLivePlayback.isPictureInPictureInProgress {
+            livePlayback = floatingLivePlayback
+            livePlayback.start()
+        } else {
+            livePlayback = LivePlayerModel(url: source.url, headers: source.headers, playbackMute: playbackMute)
+            livePlayback.start()
+            if !shouldPlay { livePlayback.togglePlayPause() }
+        }
+        floatingLivePlayback = nil
         self.livePlayback = livePlayback
-        livePlayback.start()
-        if !shouldPlay { livePlayback.togglePlayPause() }
-        let player = livePlayback.player
-        self.player = player
-        display = .live(player)
+        display = .live(livePlayback.player)
         hasFootage = true
     }
 
@@ -849,6 +856,9 @@ public final class RecordingPlayerViewModel {
         preloader.cancel()
         if let livePlayback {
             isRecordingPlaying = livePlayback.isPlaying
+            if livePlayback.isPictureInPictureInProgress {
+                floatingLivePlayback = livePlayback
+            }
             livePlayback.stop()
         }
         livePlayback = nil

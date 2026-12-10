@@ -51,6 +51,7 @@ public final class LivePlayerModel {
     @ObservationIgnored private var didEnterBackground = false
     @ObservationIgnored private var isAudioInterrupted = false
     @ObservationIgnored private var isPictureInPictureStarting = false
+    @ObservationIgnored private var stopWhenPictureInPictureEnds = false
     // Set whenever the current item can no longer show live video (its window rolled off while the
     // app was away). Cleared by rebuilding the item, which is deferred until the picture is ours to
     // resume — the user may be paused, or Picture-in-Picture may still own it.
@@ -58,6 +59,7 @@ public final class LivePlayerModel {
     // Retained so an active PiP session keeps its source layer alive after the hosting view is torn
     // down (see `PictureInPictureRetainer`).
     @ObservationIgnored private var playerLayer: AVPlayerLayer?
+    @ObservationIgnored private weak var inlinePlayerLayer: AVPlayerLayer?
     @ObservationIgnored private var pictureInPictureController: AVPictureInPictureController?
     @ObservationIgnored private var pictureInPictureCoordinator: PictureInPictureCoordinator?
     @ObservationIgnored private var pictureInPicturePossibleObservation: NSKeyValueObservation?
@@ -102,6 +104,7 @@ public final class LivePlayerModel {
     /// Begins playback and interruption handling. Idempotent, and safe to call on the model SwiftUI
     /// keeps — the discarded ones never reach here, so no stream is opened for them.
     public func start() {
+        stopWhenPictureInPictureEnds = false
         guard !didStart else { return }
         didStart = true
         if player.currentItem == nil {
@@ -117,9 +120,16 @@ public final class LivePlayerModel {
     }
 
     public func stop() {
-        guard didStart, !isPictureInPictureActive, !isPictureInPictureStarting,
-              pictureInPictureController?.isPictureInPictureActive != true,
-              pictureInPictureController?.isPictureInPictureSuspended != true else { return }
+        guard didStart else { return }
+        if isPictureInPictureInProgress {
+            stopWhenPictureInPictureEnds = true
+        } else {
+            stopPlayback()
+        }
+    }
+
+    private func stopPlayback() {
+        stopWhenPictureInPictureEnds = false
         didStart = false
         didEnterBackground = false
         isAudioInterrupted = false
@@ -169,11 +179,17 @@ public final class LivePlayerModel {
         }
     }
 
-    /// Wires Picture-in-Picture to the host's layer once it exists. Called from the representable's
-    /// `make…View`; re-entrant calls (SwiftUI updates) are ignored so the controller is built once.
+    /// Points Picture in Picture at the current inline host. SwiftUI can replace the host across
+    /// layouts, but replacing the source of a floating session can end that session.
     public func attach(playerLayer: AVPlayerLayer) {
-        guard pictureInPictureController == nil,
-              AVPictureInPictureController.isPictureInPictureSupported(),
+        inlinePlayerLayer = playerLayer
+        guard !isPictureInPictureInProgress, self.playerLayer !== playerLayer else { return }
+        if let pictureInPictureController {
+            pictureInPictureController.contentSource = AVPictureInPictureController.ContentSource(playerLayer: playerLayer)
+            self.playerLayer = playerLayer
+            return
+        }
+        guard isPictureInPictureSupported,
               let controller = AVPictureInPictureController(playerLayer: playerLayer) else { return }
         #if os(iOS)
         controller.canStartPictureInPictureAutomaticallyFromInline = true
@@ -185,10 +201,12 @@ public final class LivePlayerModel {
         pictureInPictureController = controller
         pictureInPicturePossibleObservation = controller.observe(
             \.isPictureInPicturePossible,
-            options: [.new]
-        ) { [weak self] _, change in
-            guard let possible = change.newValue else { return }
-            Task { @MainActor in self?.isPictureInPicturePossible = possible }
+            options: [.initial, .new]
+        ) { [weak self] _, _ in
+            Task { @MainActor in
+                guard let self, let controller = self.pictureInPictureController else { return }
+                self.isPictureInPicturePossible = controller.isPictureInPicturePossible
+            }
         }
     }
 
@@ -220,11 +238,23 @@ public final class LivePlayerModel {
     public func togglePictureInPicture() {
         guard let controller = pictureInPictureController else { return }
         if controller.isPictureInPictureActive {
+            // After scrubbing, the original source may no longer be mounted. AVKit needs a
+            // displayed inline layer to animate the floating window back into the app.
+            if let inlinePlayerLayer, inlinePlayerLayer !== playerLayer, inlinePlayerLayer.isReadyForDisplay {
+                controller.contentSource = AVPictureInPictureController.ContentSource(playerLayer: inlinePlayerLayer)
+                playerLayer = inlinePlayerLayer
+            }
             controller.stopPictureInPicture()
-        } else {
+        } else if controller.isPictureInPicturePossible, !isPictureInPictureInProgress {
             setPictureInPictureStarting()
             controller.startPictureInPicture()
         }
+    }
+
+    public var isPictureInPictureInProgress: Bool {
+        isPictureInPictureActive || isPictureInPictureStarting ||
+            pictureInPictureController?.isPictureInPictureActive == true ||
+            pictureInPictureController?.isPictureInPictureSuspended == true
     }
 
     func handlePlaybackStatus(_ status: AVPlayer.TimeControlStatus, for item: AVPlayerItem?) {
@@ -280,7 +310,12 @@ public final class LivePlayerModel {
         } else {
             // The picture is the inline layer's again. Recover before releasing the retainer, which
             // may be dropping the last reference to this model.
-            if isPlaying, needsFreshLiveItem { resumeAtLiveEdge() }
+            if stopWhenPictureInPictureEnds {
+                stopPlayback()
+            } else {
+                if let inlinePlayerLayer { attach(playerLayer: inlinePlayerLayer) }
+                if isPlaying, needsFreshLiveItem { resumeAtLiveEdge() }
+            }
             PictureInPictureRetainer.release(self)
         }
     }

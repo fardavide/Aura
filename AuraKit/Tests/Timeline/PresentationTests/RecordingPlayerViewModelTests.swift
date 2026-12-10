@@ -5,10 +5,10 @@ import Testing
 
 import CamerasDomain
 import CamerasEntities
-import CommonPlayer
 import ExportsDomain
 import TestDoubles
 import TimelineDomain
+@testable import CommonPlayer
 @testable import TimelinePresentation
 
 struct PlaybackSpeedTests {
@@ -1311,6 +1311,47 @@ struct RecordingPlayerViewModelTests {
         // then
         #expect(player.currentItem == nil)
         #expect(!sut.isPlaying)
+    }
+
+    @Test func `given live Picture in Picture when scrubbing begins then the floating stream keeps playing`() async throws {
+        // given
+        let source = CameraStreamSource(url: URL(fileURLWithPath: "/unused-live-stream.m3u8"), headers: [:])
+        let sut = makeViewModel(segments: [], startingAt: now, liveSource: source)
+        await sut.loadIfNeeded()
+        let livePlayback = try #require(sut.livePlayback)
+        livePlayback.setPictureInPictureActive(true)
+        defer {
+            livePlayback.setPictureInPictureActive(false)
+            livePlayback.stop()
+        }
+
+        // when
+        sut.beginScrub()
+
+        // then
+        #expect(sut.livePlayback == nil)
+        #expect(livePlayback.isPlaying)
+    }
+
+    @Test func `given live Picture in Picture when a scrub settles at the live edge then inline playback rejoins the floating stream`() async throws {
+        // given
+        let source = CameraStreamSource(url: URL(fileURLWithPath: "/unused-live-stream.m3u8"), headers: [:])
+        let sut = makeViewModel(segments: [], startingAt: now, liveSource: source)
+        await sut.loadIfNeeded()
+        let floatingPlayback = try #require(sut.livePlayback)
+        floatingPlayback.setPictureInPictureActive(true)
+        defer {
+            floatingPlayback.setPictureInPictureActive(false)
+            sut.stopLivePlayback()
+        }
+
+        // when
+        sut.beginScrub()
+        sut.scrub(to: now)
+        await sut.endScrub()
+
+        // then
+        #expect(sut.livePlayback === floatingPlayback)
     }
 
     @Test func `given failed live playback when retrying through go live then a fresh item starts loading`() async throws {

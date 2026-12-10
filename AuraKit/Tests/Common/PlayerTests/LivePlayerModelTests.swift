@@ -287,6 +287,21 @@ struct LivePlayerModelTests {
         #expect(scenario.sut.isPlaying)
     }
 
+    @Test func `given the screen closed during picture in picture when the floating window closes then the live item is released`() throws {
+        // given
+        let scenario = Scenario()
+        scenario.sut.start()
+        try #require(scenario.sut.player.currentItem != nil)
+        scenario.sut.setPictureInPictureActive(true)
+        scenario.sut.stop()
+
+        // when
+        scenario.sut.setPictureInPictureActive(false)
+
+        // then
+        #expect(scenario.sut.player.currentItem == nil)
+    }
+
     @Test func `given a replacement stream when the old item reports playback or failure then the new stream is unchanged`() throws {
         // given
         let scenario = Scenario()

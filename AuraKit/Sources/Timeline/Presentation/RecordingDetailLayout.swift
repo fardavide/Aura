@@ -38,6 +38,7 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
     private let state: RecordingDetailState
     private let actions: RecordingDetailActions
     private let filmstrip: RecordingFilmstripStore
+    private let livePlayback: LivePlayerModel?
     private let retryLive: (() -> Void)?
     private let railHeader: RailHeader
     private let video: Video
@@ -68,6 +69,7 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
         state: RecordingDetailState,
         actions: RecordingDetailActions,
         filmstrip: RecordingFilmstripStore,
+        livePlayback: LivePlayerModel? = nil,
         retryLive: (() -> Void)? = nil,
         startsWithTimelineExpanded: Bool = true,
         railHeader: RailHeader = EmptyView(),
@@ -76,6 +78,7 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
         self.state = state
         self.actions = actions
         self.filmstrip = filmstrip
+        self.livePlayback = livePlayback
         self.retryLive = retryLive
         _disclosure = State(initialValue: startsWithTimelineExpanded ? .expanded : .collapsed)
         self.railHeader = railHeader
@@ -267,7 +270,7 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
                 clipsContent: true,
                 onTransformChange: { zoomTransform = $0 }
             ) {
-                video
+                foregroundVideo
                     .background(Color.auroraBase)
                     .clipShape(RoundedRectangle(cornerRadius: Self.videoCornerRadius * chrome.borderOpacity, style: .continuous))
             }
@@ -278,7 +281,7 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
             AuroraZoomFrame(cornerRadius: Self.videoCornerRadius, lineWidth: Self.videoRimWidth, opacity: chrome.borderOpacity * pictureOpacity)
         }
         .auroraCardGlow(opacity: chrome.borderOpacity * pictureOpacity)
-        .overlay { RecordingHeroOverlay(state: state, toggleMute: actions.toggleMute, retryLive: retryLive) }
+        .overlay { heroOverlay }
         .overlay { slotHighlight }
         .animation(slotCrossfade, value: state.slot)
     }
@@ -331,7 +334,7 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
                 restOffset: CGSize(width: 0, height: topInset),
                 onTransformChange: { zoomTransform = $0 }
             ) {
-                video
+                foregroundVideo
                     .frame(width: boxSize.width, height: boxSize.height)
                     .background(Color.auroraBase)
                     .clipShape(RoundedRectangle(cornerRadius: Self.videoCornerRadius * chrome.borderOpacity, style: .continuous))
@@ -354,7 +357,7 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
         }
         .auroraCardGlow(opacity: chrome.borderOpacity * pictureOpacity)
         .overlay(alignment: alignment) {
-            RecordingHeroOverlay(state: state, toggleMute: actions.toggleMute, retryLive: retryLive)
+            heroOverlay
                 .frame(width: boxSize.width, height: boxSize.height)
                 .offset(y: topInset)
         }
@@ -364,6 +367,23 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
                 .offset(y: topInset)
         }
         .animation(slotCrossfade, value: state.slot)
+    }
+
+    @ViewBuilder private var foregroundVideo: some View {
+        if let livePlayback {
+            LiveVideoSurface(model: livePlayback)
+        } else {
+            video
+        }
+    }
+
+    private var heroOverlay: some View {
+        RecordingHeroOverlay(
+            state: state,
+            toggleMute: actions.toggleMute,
+            retryLive: retryLive,
+            livePlayback: livePlayback
+        )
     }
 
     /// The card — picture, letterbox, rim and glow — is drawn only while there is a picture in it.
