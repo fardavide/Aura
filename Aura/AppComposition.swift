@@ -14,6 +14,9 @@ import EventsPresentation
 import ExportsData
 import ExportsDomain
 import ExportsPresentation
+import FeatureFlagsData
+import FeatureFlagsDomain
+import FeatureFlagsPresentation
 import SettingsData
 import SettingsDomain
 import SettingsPresentation
@@ -27,6 +30,7 @@ import TimelinePresentation
 @MainActor
 final class AppComposition {
     let cameraPlaybackMute: PlaybackMute
+    let featureFlags: FeatureFlagsState
     private let settingsRepository: any SettingsRepository
     private let cameraPlaybackMuteObservation: Task<Void, Never>
     private let httpClient: any HttpClient
@@ -49,6 +53,21 @@ final class AppComposition {
     private let localProbeTimeout = Duration.milliseconds(600)
 
     init() {
+        guard let featureFlagsUrl = URL(string: "https://fardavide.dev/aura/feature-flags.json") else {
+            preconditionFailure("Invalid feature flag endpoint")
+        }
+        let featureFlagsConfiguration = URLSessionConfiguration.ephemeral
+        featureFlagsConfiguration.httpShouldSetCookies = false
+        featureFlagsConfiguration.urlCredentialStorage = nil
+        featureFlagsConfiguration.timeoutIntervalForResource = 10
+        featureFlags = FeatureFlagsState(
+            loadFeatureFlags: LoadFeatureFlags(repository: WebsiteFeatureFlagsRepository(
+                endpoint: featureFlagsUrl,
+                httpClient: UrlSessionHttpClient(session: URLSession(configuration: featureFlagsConfiguration))
+            )),
+            refreshInterval: .seconds(300)
+        )
+
         let settingsRepository = DefaultSettingsRepository(
             keychain: SystemKeychain(service: "fardavide.Aura")
         )

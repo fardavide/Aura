@@ -43,6 +43,11 @@ CI builds both platforms and runs the tests on every push/PR to `main`.
 
 ## Changelog
 
+### 1.0.1 — 2026-12-10
+
+- **Remote feature availability.** Aura can read availability switches from its website for
+  features already included in the app.
+
 ### 1.0.0 — 2026-12-10
 
 - **Cameras and Timeline are together.** Open to your camera wall, choose how previews update,

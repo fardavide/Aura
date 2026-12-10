@@ -15,6 +15,7 @@ let package = Package(
                 "CamerasPresentation", "SettingsPresentation",
                 "EventsDomain", "EventsData", "EventsPresentation",
                 "ExportsDomain", "ExportsData", "ExportsPresentation",
+                "FeatureFlagsDomain", "FeatureFlagsData", "FeatureFlagsPresentation",
                 "TimelineDomain", "TimelineData", "TimelinePresentation",
             ]
         ),
@@ -53,6 +54,23 @@ let package = Package(
             name: "CommonNetworkTests",
             dependencies: ["CommonNetwork"],
             path: "Tests/Common/NetworkTests"
+        ),
+
+        .target(name: "FeatureFlagsDomain", path: "Sources/FeatureFlags/Domain"),
+        .target(
+            name: "FeatureFlagsData",
+            dependencies: ["FeatureFlagsDomain", "CommonNetwork"],
+            path: "Sources/FeatureFlags/Data"
+        ),
+        .target(
+            name: "FeatureFlagsPresentation",
+            dependencies: ["FeatureFlagsDomain"],
+            path: "Sources/FeatureFlags/Presentation"
+        ),
+        .testTarget(
+            name: "FeatureFlagsTests",
+            dependencies: ["FeatureFlagsData", "FeatureFlagsDomain", "FeatureFlagsPresentation", "TestDoubles"],
+            path: "Tests/FeatureFlags"
         ),
 
         .target(

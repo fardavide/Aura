@@ -50,6 +50,10 @@ The app target hosts only the composition root + a root view that routes between
 (when a connection is configured) and Settings, and applies the theme. Multiplatform: iOS +
 native macOS; iOS-only APIs (PiP, background audio) stay behind a platform wrapper.
 
+The app shell also owns the shared feature flags. It refreshes the public website manifest while
+the app is active. Features read observable values with built-in defaults. This client has its own
+HTTP session and can start before a Frigate connection is configured.
+
 ## Recording media
 
 Recording playback has two media modes behind the same domain use case. Normal speeds use an
