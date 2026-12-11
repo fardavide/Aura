@@ -21,11 +21,13 @@ public final class CameraGridViewModel {
         case still(Duration)
         case connecting
         case live
+        case paused
         case unavailable
     }
 
     public private(set) var state: State = .loading
     public private(set) var previewMode: CameraPreviewMode = .automatic
+    package var isPreviewPaused = false
     /// The activity Frigate is currently tracking, keyed by camera — empty when there is none or
     /// the (best-effort) fetch failed, so the grid still loads without badges.
     public private(set) var activity: [CameraName: CameraActivity] = [:]
@@ -372,6 +374,7 @@ public final class CameraGridViewModel {
     }
 
     func previewStatus(for camera: Camera) -> PreviewStatus {
+        if isPreviewPaused { return .paused }
         if failedLivePreviews.contains(camera.id)
             || (camera.streamNames.isEmpty && livePreviewTargets.contains(camera)) {
             return .unavailable
@@ -409,7 +412,7 @@ public final class CameraGridViewModel {
             case .still(let cadence): cadence == interval
             case .connecting: previewRefreshInterval == interval
             case .unavailable: interval == Self.fastPreviewInterval
-            case .live: false
+            case .live, .paused: false
             }
         }
         await loadPreviews(for: cameras)
@@ -508,6 +511,7 @@ public final class CameraGridViewModel {
     }
 
     private func loadPreviews(for cameras: [Camera]) async {
+        guard !isPreviewPaused else { return }
         await withTaskGroup(of: (CameraName, Data?).self) { group in
             for camera in cameras {
                 group.addTask { [imageLoader] in
@@ -515,7 +519,7 @@ public final class CameraGridViewModel {
                 }
             }
             for await (name, data) in group {
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, !isPreviewPaused else { return }
                 if let data {
                     previews[name] = data
                     offlineCameras.remove(name)

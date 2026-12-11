@@ -57,7 +57,7 @@ struct ScrollableTimelineView: View {
                 histogram
                 TimelineTransportControls(arrangement: .stack, transport: transport)
             }
-            .padding(16)
+            .padding(.init(top: 6, leading: 16, bottom: 10, trailing: 16))
             // The enclosing sheet already extends the glass behind the floating tab bar.
         case .row:
             HStack(spacing: 24) {
@@ -68,7 +68,7 @@ struct ScrollableTimelineView: View {
                     zoomButton
                 }
             }
-            .padding(.init(top: 18, leading: 32, bottom: 24, trailing: 32))
+            .padding(.init(top: 8, leading: 32, bottom: 12, trailing: 32))
             // No safe-area clearance here either — see the `.stack` case above.
         }
     }

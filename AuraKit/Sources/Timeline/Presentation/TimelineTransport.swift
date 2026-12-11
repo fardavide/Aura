@@ -13,6 +13,7 @@ import TimelineDomain
 @MainActor
 public final class TimelineTransport {
     public private(set) var isPlaying = false
+    public private(set) var isLivePreviewPaused = false
     public private(set) var speed: PlaybackSpeed = .oneX
 
     private let clock: ScrubClock
@@ -27,9 +28,13 @@ public final class TimelineTransport {
     /// How close to the live edge counts as parked on it — the playhead the auto-refresh follow
     /// leaves behind sits within sub-second drift of it.
     private static let liveEdgeTolerance: TimeInterval = 1
-    /// How far back pressing play from the live edge rewinds. Nothing is recorded past the edge, so
-    /// playing from it would stop on the first tick; back up far enough to actually watch something.
-    private static let liveEdgeRewind: TimeInterval = 60
+    var showsLivePreviews: Bool {
+        !clock.isScrubbing && !isPlaying && span.end.timeIntervalSince(clock.instant) <= Self.liveEdgeTolerance
+    }
+
+    var isWallPlaying: Bool {
+        showsLivePreviews ? !isLivePreviewPaused : isPlaying
+    }
 
     public init(clock: ScrubClock, now: @escaping @MainActor () -> Date, span: TimeRange) {
         self.clock = clock
@@ -39,15 +44,11 @@ public final class TimelineTransport {
 
     public func togglePlayPause() {
         resumeOnRelease = false
-        guard !isPlaying else {
-            isPlaying = false
-            return
+        if showsLivePreviews {
+            isLivePreviewPaused.toggle()
+        } else {
+            isPlaying.toggle()
         }
-        // Starting from the live edge would stop again immediately — there is no footage past it.
-        if span.end.timeIntervalSince(clock.instant) <= Self.liveEdgeTolerance {
-            clock.scrub(to: span.clamp(span.end.addingTimeInterval(-Self.liveEdgeRewind)))
-        }
-        isPlaying = true
     }
 
     public func select(_ speed: PlaybackSpeed) {
@@ -73,7 +74,7 @@ public final class TimelineTransport {
     }
 
     /// The user let go: playback they were watching resumes; a pause they chose stays. Resumes by
-    /// setting the state directly, not by toggling — toggling from the live edge would rewind.
+    /// setting the recording state directly so it can't toggle the separate live preview state.
     public func endInteraction() {
         isInteracting = false
         guard resumeOnRelease else { return }

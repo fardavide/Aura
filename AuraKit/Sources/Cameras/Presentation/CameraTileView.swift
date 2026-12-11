@@ -76,6 +76,7 @@ struct CameraTileView: View {
                 if let liveSource {
                     LivePreviewVideoView(
                         url: liveSource.url, headers: liveSource.headers,
+                        isPaused: previewStatus == .paused,
                         onPlaybackStateChange: onPlaybackStateChange
                     )
                     .id(liveSource.url)
@@ -174,6 +175,8 @@ private struct PreviewStatusPill: View {
                     Text(interval == CameraGridViewModel.fastPreviewInterval ? "0.5 s preview" : "2 s preview")
                 case .connecting:
                     Text("Connecting…")
+                case .paused:
+                    Text("Paused")
                 case .unavailable:
                     Text("Live unavailable")
                     Text("0.5 s preview")

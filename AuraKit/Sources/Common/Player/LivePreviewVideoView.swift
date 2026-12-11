@@ -3,34 +3,67 @@ import SwiftUI
 /// The camera wall uses the existing live transport without the detail controls or Picture-in-Picture.
 public struct LivePreviewVideoView: View {
     @State private var model: LivePlayerModel
+    @State private var hasStarted = false
+    @State private var holdsFrame = false
+    private let isPaused: Bool
     private let onPlaybackStateChange: (LivePlayerModel.State) -> Void
 
-    public init(url: URL, headers: [String: String], onPlaybackStateChange: @escaping (LivePlayerModel.State) -> Void) {
+    public init(
+        url: URL,
+        headers: [String: String],
+        isPaused: Bool = false,
+        onPlaybackStateChange: @escaping (LivePlayerModel.State) -> Void
+    ) {
         _model = State(initialValue: LivePlayerModel(url: url, headers: headers))
+        self.isPaused = isPaused
         self.onPlaybackStateChange = onPlaybackStateChange
     }
 
     public var body: some View {
-        LivePlayerView(model: model, presentation: .preview)
-            .opacity(model.state == .playing ? 1 : 0)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-            .onAppear {
-                if !model.isMuted { model.toggleMute() }
-                model.start()
+        ZStack {
+            if !isPaused || hasStarted {
+                LivePlayerView(model: model, presentation: .preview)
+                    .opacity(model.state == .playing || (holdsFrame && model.state == .paused) ? 1 : 0)
             }
-            .onDisappear {
-                model.stop()
-                onPlaybackStateChange(.paused)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .onAppear { applyPlaybackIntent() }
+        .onChange(of: isPaused) { applyPlaybackIntent() }
+        .onDisappear {
+            guard hasStarted else { return }
+            model.stop()
+            hasStarted = false
+            holdsFrame = false
+            onPlaybackStateChange(.paused)
+        }
+        .task(id: model.state) {
+            guard !isPaused else { return }
+            let state = model.state
+            if state == .playing {
+                // Wait for sustained playback before Auto opens another stream.
+                do { try await Task.sleep(for: .seconds(2)) } catch { return }
             }
-            .task(id: model.state) {
-                let state = model.state
-                if state == .playing {
-                    // Wait for sustained playback before Auto opens another stream.
-                    do { try await Task.sleep(for: .seconds(2)) } catch { return }
-                }
-                guard !Task.isCancelled else { return }
-                onPlaybackStateChange(state)
-            }
+            guard !Task.isCancelled else { return }
+            onPlaybackStateChange(state)
+        }
+    }
+
+    private func applyPlaybackIntent() {
+        if isPaused {
+            holdsFrame = model.state == .playing
+            if hasStarted && model.isPlaying { model.togglePlayPause() }
+            return
+        }
+
+        holdsFrame = false
+        if hasStarted {
+            // A paused HLS item can age out of the server's live window.
+            if !model.isPlaying { model.retry() }
+        } else {
+            if !model.isMuted { model.toggleMute() }
+            model.start()
+            hasStarted = true
+        }
     }
 }

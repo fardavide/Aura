@@ -193,6 +193,20 @@ struct CameraGridViewModelTests {
 
     // MARK: Preview mode
 
+    @Test func `given paused previews when the still timer ticks then the wall keeps its last image`() async {
+        let camera = enabledCamera("driveway")
+        let loader = FakeCameraImageLoader(image: Data([0x01]))
+        let sut = makeViewModel(repository: FakeCamerasRepository(.success([camera])), imageLoader: loader)
+        await sut.load()
+        sut.updatePreviewEnvironment(visibleCameraIds: [camera.id], connection: .limited)
+        sut.isPreviewPaused = true
+        loader.image = Data([0x02])
+
+        await sut.refreshVisiblePreviews(every: .seconds(2))
+
+        #expect(sut.previewImage(for: camera) == Data([0x01]))
+    }
+
     @Test func `given a limited connection when selecting Live then every onscreen camera is requested`() async {
         // given
         let cameras = ["front_door", "driveway", "garden"].map { name in
