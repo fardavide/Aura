@@ -20,6 +20,7 @@ public final class TimelineTransport {
     private let now: @MainActor () -> Date
     private var gaps: [FootageGap] = []
     private var span: TimeRange
+    private var liveReadoutInstant: Date?
     /// Whether the user currently owns the playhead, and whether playback was running when they
     /// took it — releasing resumes that; an explicit play/pause taken meanwhile wins instead.
     private var isInteracting = false
@@ -36,6 +37,11 @@ public final class TimelineTransport {
         showsLivePreviews ? !isLivePreviewPaused : isPlaying
     }
 
+    /// The camera wall keeps running even between recording and overlay refreshes.
+    var readoutInstant: Date {
+        showsLivePreviews ? liveReadoutInstant ?? clock.instant : clock.instant
+    }
+
     public init(clock: ScrubClock, now: @escaping @MainActor () -> Date, span: TimeRange) {
         self.clock = clock
         self.now = now
@@ -45,6 +51,7 @@ public final class TimelineTransport {
     public func togglePlayPause() {
         resumeOnRelease = false
         if showsLivePreviews {
+            liveReadoutInstant = now()
             isLivePreviewPaused.toggle()
         } else {
             isPlaying.toggle()
@@ -68,7 +75,7 @@ public final class TimelineTransport {
     public func beginInteraction() {
         if !isInteracting {
             isInteracting = true
-            resumeOnRelease = isPlaying
+            resumeOnRelease = isWallPlaying
         }
         isPlaying = false
     }
@@ -79,7 +86,7 @@ public final class TimelineTransport {
         isInteracting = false
         guard resumeOnRelease else { return }
         resumeOnRelease = false
-        isPlaying = true
+        isPlaying = !showsLivePreviews
     }
 
     /// A deliberate stop (leaving the screen, pushing a player over it) — unlike the interaction
@@ -112,6 +119,12 @@ public final class TimelineTransport {
     }
 
     func advance(byRealSeconds seconds: TimeInterval) {
+        if showsLivePreviews, !isLivePreviewPaused, !isInteracting {
+            let current = now()
+            if liveReadoutInstant?.timeIntervalSinceReferenceDate.rounded(.down) != current.timeIntervalSinceReferenceDate.rounded(.down) {
+                liveReadoutInstant = current
+            }
+        }
         guard isPlaying, seconds > 0 else { return }
         switch TimelinePlayhead.advance(
             from: clock.instant,

@@ -61,7 +61,7 @@ struct ScrollableTimelineView: View {
             // The enclosing sheet already extends the glass behind the floating tab bar.
         case .row:
             HStack(spacing: 24) {
-                TimelineClockLabel(clock: clock, arrangement: .row).frame(width: 190, alignment: .leading)
+                TimelineClockLabel(transport: transport, arrangement: .row).frame(width: 190, alignment: .leading)
                 histogram
                 VStack(spacing: 10) {
                     TimelineTransportControls(arrangement: .row, transport: transport)
@@ -78,12 +78,12 @@ struct ScrollableTimelineView: View {
         case .rail:
             // The slim card stacks the readout over the zoom pill (no room for them side by side).
             VStack(alignment: .leading, spacing: 10) {
-                TimelineClockLabel(clock: clock, arrangement: .rail)
+                TimelineClockLabel(transport: transport, arrangement: .rail)
                 zoomButton
             }
         case .stack:
             HStack(alignment: .firstTextBaseline) {
-                TimelineClockLabel(clock: clock, arrangement: .stack)
+                TimelineClockLabel(transport: transport, arrangement: .stack)
                 Spacer()
                 zoomButton
             }
@@ -169,8 +169,8 @@ struct ScrollableTimelineView: View {
                 // and hand the playhead over: the drag and the transport would otherwise both be
                 // driving the same clock. Playback the user was watching resumes on release.
                 case .tracking, .interacting, .decelerating:
-                    clock.beginScrub()
                     transport.beginInteraction()
+                    clock.beginScrub()
                 }
             }
             // Guard against isScrubbing — and a pending playback resume — getting stuck if the
@@ -259,40 +259,41 @@ struct ScrollableTimelineView: View {
 /// the day, and the rail has read this way since 0.4.0).
 private struct TimelineClockLabel: View {
     @Environment(\.calendar) private var calendar
-    let clock: ScrubClock
+    let transport: TimelineTransport
     let arrangement: TimelineCardArrangement
 
     var body: some View {
+        let instant = transport.readoutInstant
         switch arrangement {
         case .stack, .row:
             VStack(alignment: .leading, spacing: 3) {
-                Text(clock.instant, format: .dateTime.weekday(.abbreviated).day().month(.abbreviated))
+                Text(instant, format: .dateTime.weekday(.abbreviated).day().month(.abbreviated))
                     .auroraText(.overline)
                     .textCase(.uppercase)
                     .foregroundStyle(.auroraTextSecondary)
                 HStack(alignment: .firstTextBaseline, spacing: 1) {
                     // AM/PM is dropped, not moved: the day line above already says which day it
                     // is, and a third `Text` would break this 34/16 baseline pair.
-                    Text(clock.instant, format: .dateTime.hour(.defaultDigits(amPM: .omitted)).minute())
+                    Text(instant, format: .dateTime.hour(.defaultDigits(amPM: .omitted)).minute())
                         .auroraNumerals(.clockTab)
-                    Text(verbatim: secondsLabel)
+                    Text(verbatim: secondsLabel(at: instant))
                         .auroraNumerals(.clockTabSeconds)
                         .foregroundStyle(.auroraTextSecondary)
                 }
             }
         case .rail:
             HStack(alignment: .firstTextBaseline, spacing: 0) {
-                Text(clock.instant, format: .dateTime.hour(.defaultDigits(amPM: .omitted)).minute())
+                Text(instant, format: .dateTime.hour(.defaultDigits(amPM: .omitted)).minute())
                     .auroraNumerals(.clockTab)
-                Text(verbatim: secondsLabel)
+                Text(verbatim: secondsLabel(at: instant))
                     .auroraNumerals(.clockTabSeconds)
                     .foregroundStyle(.auroraTextSecondary)
             }
         }
     }
 
-    private var secondsLabel: String {
-        let second = calendar.component(.second, from: clock.instant)
+    private func secondsLabel(at instant: Date) -> String {
+        let second = calendar.component(.second, from: instant)
         return second < 10 ? ":0\(second)" : ":\(second)"
     }
 }

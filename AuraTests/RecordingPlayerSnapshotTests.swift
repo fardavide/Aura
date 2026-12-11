@@ -218,6 +218,7 @@ private func detailState(
     RecordingDetailState(
         cameraName: "Driveway",
         instant: instant,
+        readoutInstant: instant,
         span: TimeRange(start: snapshotSpanStart, end: snapshotNow),
         dayTimeline: timeline,
         zoom: zoom,

@@ -119,7 +119,7 @@ struct RecordingHeroOverlay: View {
             Text(state.cameraName)
                 .auroraText(.tileTitle)
                 .foregroundStyle(.white)
-            Text(state.instant, format: .dateTime.hour(.defaultDigits(amPM: .omitted)).minute(.twoDigits).second(.twoDigits))
+            Text(state.readoutInstant, format: .dateTime.hour(.defaultDigits(amPM: .omitted)).minute(.twoDigits).second(.twoDigits))
                 .auroraNumerals(.rulerLabel)
                 .foregroundStyle(.auroraTextSecondary)
         }

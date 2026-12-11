@@ -54,6 +54,59 @@ struct PreviewTilePlaybackTests {
         #expect(scenario.recordings.lastWindow == TimeRange(start: at(3600), end: at(7200)))
     }
 
+    @Test func `given a recording is loading when the wall clock ticks within the hour then it keeps the original request`() async {
+        let scenario = Scenario(segments: fullHour(from: 3600))
+        let gate = Gate()
+        scenario.recordings.onSegments = { call in
+            if call == 1 { await gate.wait() }
+        }
+        let playback = Task { await scenario.sut.beginPlayback(at: at(5000), speed: .oneX) }
+        await settle { scenario.recordings.fetchCount == 1 }
+
+        scenario.sut.scrub(to: at(5001))
+        await settle { scenario.recordings.fetchCount > 1 }
+        await gate.open()
+        await playback.value
+
+        #expect(scenario.recordings.fetchCount == 1)
+    }
+
+    @Test func `given a playback request canceled before starting when the wall clock ticks then the recording can still load`() async {
+        let scenario = Scenario(segments: fullHour(from: 3600))
+        let gate = Gate()
+        let playback = Task {
+            await gate.wait()
+            await scenario.sut.beginPlayback(at: at(5000), speed: .oneX)
+        }
+        playback.cancel()
+        await gate.open()
+        await playback.value
+        #expect(scenario.recordings.fetchCount == 0)
+
+        scenario.sut.scrub(to: at(5001))
+        await settle { isRecording(scenario.sut.display) }
+
+        #expect(isRecording(scenario.sut.display))
+    }
+
+    @Test func `given the first recording is still loading when the playhead crosses an hour then the new hour starts loading`() async {
+        let scenario = Scenario(segments: fullHour(from: 3600) + fullHour(from: 7200))
+        let gate = Gate()
+        scenario.recordings.onSegments = { call in
+            if call == 1 { await gate.wait() }
+        }
+        let playback = Task { await scenario.sut.beginPlayback(at: at(7199), speed: .oneX) }
+        await settle { scenario.recordings.fetchCount == 1 }
+
+        scenario.sut.scrub(to: at(7201))
+        await settle { scenario.recordings.fetchCount == 2 }
+        let requestedWhileFirstHourWasPending = scenario.recordings.lastWindow
+        await gate.open()
+        await playback.value
+
+        #expect(requestedWhileFirstHourWasPending == TimeRange(start: at(7200), end: at(10_800)))
+    }
+
     @Test(arguments: [PlaybackSpeed.fourX, .eightX])
     func `given fast forward when playback begins then the bounded two minute window is fetched`(speed: PlaybackSpeed) async {
         // given

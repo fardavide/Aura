@@ -9,6 +9,8 @@ public struct RecordingDetailState: Equatable, Sendable {
     public let cameraName: String
     /// The wall-clock instant under the playhead.
     public let instant: Date
+    /// The time labels show the live clock while the track stays on its available footage.
+    public let readoutInstant: Date
     /// The history the track scrolls over: `[start, now]`.
     public let span: TimeRange
     /// This camera's markers, motion and gaps over `span`.
@@ -37,6 +39,7 @@ public struct RecordingDetailState: Equatable, Sendable {
     public init(
         cameraName: String,
         instant: Date,
+        readoutInstant: Date,
         span: TimeRange,
         dayTimeline: DayTimeline,
         zoom: TimelineZoom,
@@ -51,6 +54,7 @@ public struct RecordingDetailState: Equatable, Sendable {
     ) {
         self.cameraName = cameraName
         self.instant = instant
+        self.readoutInstant = readoutInstant
         self.span = span
         self.dayTimeline = dayTimeline
         self.zoom = zoom

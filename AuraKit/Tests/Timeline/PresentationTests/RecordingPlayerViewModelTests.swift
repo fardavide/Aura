@@ -154,6 +154,37 @@ struct RecordingPlayerViewModelTests {
         #expect(!sut.isPlaying)
     }
 
+    @Test func `given live detail when time advances then the displayed clock moves before an overlay refresh`() async throws {
+        // given
+        let clock = Clock(at(7300))
+        let fixture = try #require(Bundle.module.url(forResource: "recording", withExtension: "mp4", subdirectory: "Fixtures"))
+        let source = CameraStreamSource(url: fixture, headers: [:])
+        let sut = makeViewModel(segments: [], startingAt: clock.instant, clock: clock, liveSource: source)
+        await sut.loadIfNeeded()
+        try #require(sut.state.isLive)
+        try #require(sut.isPlaying)
+
+        // when
+        clock.instant = at(7303)
+        sut.updateLiveReadout()
+
+        // then
+        #expect(sut.state.readoutInstant == at(7303))
+    }
+
+    @Test func `given a live clock ahead of the track then the timeline playhead stays at the recording edge`() async throws {
+        let clock = Clock(at(7300))
+        let fixture = try #require(Bundle.module.url(forResource: "recording", withExtension: "mp4", subdirectory: "Fixtures"))
+        let source = CameraStreamSource(url: fixture, headers: [:])
+        let sut = makeViewModel(segments: [], startingAt: clock.instant, clock: clock, liveSource: source)
+        await sut.loadIfNeeded()
+        try #require(sut.state.isLive)
+        clock.instant = at(7330)
+        sut.updateLiveReadout()
+
+        #expect(sut.state.instant == sut.state.span.end)
+    }
+
     @Test func `given live playback when refreshing then the playhead follows the new live edge`() async {
         // given
         let clock = Clock(now)

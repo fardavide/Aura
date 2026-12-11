@@ -63,6 +63,7 @@ public final class RecordingPlayerViewModel {
     /// The density the track is drawn at.
     public private(set) var zoom: TimelineZoom = .hour
     public private(set) var isScrubbing = false
+    private var liveReadoutInstant: Date?
 
     /// Everything the layout renders, as one value — the screen's chrome is a pure function of it,
     /// which is what lets every arrangement be screenshot-tested without a player.
@@ -70,6 +71,7 @@ public final class RecordingPlayerViewModel {
         RecordingDetailState(
             cameraName: camera.friendlyName ?? camera.name.value,
             instant: instant,
+            readoutInstant: liveReadoutInstant ?? instant,
             span: span,
             dayTimeline: dayTimeline,
             zoom: zoom,
@@ -409,6 +411,18 @@ public final class RecordingPlayerViewModel {
             guard shouldRefreshNow else { continue }
             await refreshOverlays()
         }
+    }
+
+    func followLiveReadout() async {
+        while !Task.isCancelled {
+            updateLiveReadout()
+            try? await Task.sleep(for: .seconds(1))
+        }
+    }
+
+    func updateLiveReadout() {
+        guard livePlayback?.isPlaying == true, !isScrubbing else { return }
+        liveReadoutInstant = now()
     }
 
     /// Whether a periodic tick should fire: only when the playhead is at (or within ten minutes
@@ -822,6 +836,7 @@ public final class RecordingPlayerViewModel {
         self.livePlayback = livePlayback
         display = .live(livePlayback.player)
         hasFootage = true
+        updateLiveReadout()
     }
 
     private func attach(_ player: AVPlayer, playing playedWindow: TimeRange) {
@@ -862,6 +877,7 @@ public final class RecordingPlayerViewModel {
             livePlayback.stop()
         }
         livePlayback = nil
+        liveReadoutInstant = nil
         if let player, let timeObserver {
             player.removeTimeObserver(timeObserver)
         }
