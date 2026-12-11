@@ -8,12 +8,24 @@ public final class FeatureFlagsState {
     private var flags = FeatureFlags(overrides: [:])
     private let loadFeatureFlags: LoadFeatureFlags
     private let refreshInterval: Duration
+    private let sleep: @Sendable (Duration) async throws -> Void
     private let logger = Logger(subsystem: "fardavide.Aura", category: "FeatureFlags")
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
 
-    public init(loadFeatureFlags: LoadFeatureFlags, refreshInterval: Duration) {
+    public convenience init(loadFeatureFlags: LoadFeatureFlags, refreshInterval: Duration) {
+        self.init(loadFeatureFlags: loadFeatureFlags, refreshInterval: refreshInterval, sleep: { duration in
+            try await Task.sleep(for: duration)
+        })
+    }
+
+    init(
+        loadFeatureFlags: LoadFeatureFlags,
+        refreshInterval: Duration,
+        sleep: @escaping @Sendable (Duration) async throws -> Void
+    ) {
         self.loadFeatureFlags = loadFeatureFlags
         self.refreshInterval = refreshInterval
+        self.sleep = sleep
     }
 
     isolated deinit { refreshTask?.cancel() }
@@ -29,11 +41,11 @@ public final class FeatureFlagsState {
             return
         }
         guard refreshTask == nil else { return }
-        refreshTask = Task { [weak self, refreshInterval] in
+        refreshTask = Task { [weak self, refreshInterval, sleep] in
             while !Task.isCancelled, self != nil {
                 await self?.refresh()
                 do {
-                    try await Task.sleep(for: refreshInterval)
+                    try await sleep(refreshInterval)
                 } catch {
                     return
                 }
