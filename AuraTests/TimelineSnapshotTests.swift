@@ -12,6 +12,21 @@ import TimelineDomain
 @MainActor
 struct TimelineScreenSnapshotTests {
 
+    @Test func `given the cameras timeline is collapsed when ready then the wall keeps its handle and previews`() async {
+        // given
+        let cameras = snapshotCameras()
+        let wall = await cameraWallFixture(cameras: .success(cameras), image: solidPreviewPng)
+        let view = await timelineScreen(
+            cameras: .success(cameras),
+            timeline: .success(richTimelineFixture()),
+            timelineExpanded: false,
+            cameraWall: wall
+        )
+
+        // then
+        assertScreenSnapshot(view, named: "ready-collapsed")
+    }
+
     @Test func `given cameras and a busy day when ready then it matches the reference`() async {
         // given
         let view = await timelineScreen(cameras: .success(snapshotCameras()), timeline: .success(richTimelineFixture()))

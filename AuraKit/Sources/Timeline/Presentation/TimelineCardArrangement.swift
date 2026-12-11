@@ -1,7 +1,5 @@
 import SwiftUI
 
-import CommonDesign
-
 /// How the scrubber card lays out its clock, histogram, transport and zoom control — three cases,
 /// not a `Bool` pair, because the differences are not a single axis: `.row` also drops the legend
 /// column layout, moves the zoom pill into the transport column, and fixes the clock to 190pt,
@@ -12,9 +10,6 @@ import CommonDesign
 /// `.row` — regular width (iPad, macOS): one row — clock column | histogram | transport + speed
 /// ladder + zoom pill, flush-bottom sheet.
 /// `.rail` — compact height (iPhone landscape): vertical histogram, flush-trailing sheet.
-///
-/// These three properties are the only spelling of the axis/edge/height mapping — no view
-/// re-derives them inline.
 enum TimelineCardArrangement: Sendable {
     case stack, row, rail
 
@@ -31,13 +26,6 @@ enum TimelineCardArrangement: Sendable {
         case .stack: 60
         case .row: 72
         case .rail: nil
-        }
-    }
-
-    var sheetEdge: AuroraSheetEdge {
-        switch self {
-        case .stack, .row: .bottom
-        case .rail: .trailing
         }
     }
 }

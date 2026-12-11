@@ -49,16 +49,15 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
     #endif
     @Environment(\.cameraAreaHighlights) private var cameraAreaHighlights
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.layoutDirection) private var layoutDirection
 
     /// The live transform `ZoomableContainer` reports, fed to `AuroraZoomChrome` — see
     /// `LiveVideoLayout`'s identical property for why this is `@State`, not a local in `slot()`.
     @State private var zoomTransform = ZoomTransform.standard()
     @State private var disclosure: RecordingTimelineDisclosure
-    @State private var expandedControlsHeight: CGFloat = 0
+    @State private var expandedControlsHeight: CGFloat?
+    @GestureState private var disclosureDrag: CGSize?
 
     private static var railWidth: CGFloat { 168 }
-    private static var handleSize: CGFloat { 44 }
     private static var splitPanelMaxWidth: CGFloat { 1_100 }
     /// Matches `LiveVideoArrangement.card`'s frame exactly, so the resting picture reads the same
     /// on both screens.
@@ -91,7 +90,7 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
         // indicator's height for one frame (0.5.2 snapshot-determinism rule).
         GeometryReader { proxy in
             arrangedContent(insets: proxy.safeAreaInsets, canvas: proxy.size)
-                .animation(reduceMotion ? nil : .default, value: disclosure)
+                .modifier(TimelineDisclosureMotion(disclosure: disclosure, translation: disclosureDrag))
         }
     }
 
@@ -139,12 +138,19 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
                 .padding(.vertical, 10)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             HStack(spacing: 0) {
-                disclosureHandle(at: .trailing)
-                if disclosure == .expanded {
-                    panel(.rail)
-                        .frame(width: Self.railWidth)
-                        .transition(.opacity)
-                }
+                TimelineDisclosureHandle(
+                    edge: .trailing, controlsExtent: Self.railWidth, identifier: "recording-timeline-disclosure",
+                    disclosure: $disclosure, drag: $disclosureDrag
+                )
+                panel(.rail)
+                    .frame(width: Self.railWidth)
+                    .frame(width: disclosure.visibleControlsExtent(
+                        fullExtent: Self.railWidth, translation: disclosureDrag, edge: .trailing
+                    ), alignment: .leading)
+                    .clipped()
+                    .contentShape(.rect)
+                    .allowsHitTesting(disclosure == .expanded)
+                    .accessibilityHidden(disclosure == .collapsed)
             }
             .frame(maxHeight: .infinity)
             .padding(.trailing, insets.trailing)
@@ -222,15 +228,21 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
                 VStack(spacing: 0) {
-                    disclosureHandle(at: .bottom)
-                    if disclosure == .expanded {
-                        panel(panelArrangement)
-                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { expandedControlsHeight = $0 }
-                            .transition(.opacity)
-                    }
+                    TimelineDisclosureHandle(
+                        edge: .bottom, controlsExtent: expandedControlsHeight ?? 0, identifier: "recording-timeline-disclosure",
+                        disclosure: $disclosure, drag: $disclosureDrag
+                    )
+                    panel(panelArrangement)
+                        .padding(.bottom, insets.bottom)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { expandedControlsHeight = $0 }
+                        .frame(height: visibleBottomControlsHeight, alignment: .top)
+                        .clipped()
+                        .contentShape(.rect)
+                        .allowsHitTesting(disclosure == .expanded)
+                        .accessibilityHidden(disclosure == .collapsed)
                 }
                 .frame(maxWidth: .infinity)
-                .padding(.bottom, disclosure.additionalBottomPadding(safeAreaInset: insets.bottom))
                 .auroraSheet(edge: .bottom, showsGrabber: false)
             }
         }
@@ -398,40 +410,14 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
     }
 
     private func availableVideoHeight(in canvas: CGSize, bottomInset: CGFloat) -> CGFloat {
-        let controlsHeight = disclosure == .expanded ? expandedControlsHeight : 0
-        let padding = disclosure.additionalBottomPadding(safeAreaInset: bottomInset)
-        return max(0, canvas.height - padding - Self.handleSize - controlsHeight)
+        max(0, canvas.height - (visibleBottomControlsHeight ?? bottomInset) - TimelineDisclosureHandle.size)
     }
 
-    private func disclosureHandle(at edge: AuroraSheetEdge) -> some View {
-        Button {
-            disclosure = disclosure == .expanded ? .collapsed : .expanded
-        } label: {
-            switch edge {
-            case .bottom:
-                Capsule()
-                    .fill(.auroraGrabber)
-                    .frame(width: 36, height: 5)
-                    .frame(width: 60, height: Self.handleSize)
-                    .contentShape(.rect)
-            case .trailing:
-                Capsule()
-                    .fill(.auroraGrabber)
-                    .frame(width: 5, height: 32)
-                    .frame(width: Self.handleSize, height: 64)
-                    .contentShape(.rect)
-            }
+    private var visibleBottomControlsHeight: CGFloat? {
+        guard let expandedControlsHeight else {
+            return disclosure == .collapsed ? 0 : nil
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(disclosure == .expanded ? "Hide timeline controls" : "Show timeline controls")
-        .accessibilityIdentifier("recording-timeline-disclosure")
-        .simultaneousGesture(DragGesture(minimumDistance: 24).onEnded { value in
-            let translation = CGSize(
-                width: layoutDirection == .rightToLeft ? -value.translation.width : value.translation.width,
-                height: value.translation.height
-            )
-            disclosure.applyDrag(translation, edge: edge)
-        })
+        return disclosure.visibleControlsExtent(fullExtent: expandedControlsHeight, translation: disclosureDrag, edge: .bottom)
     }
 
     private func panel(_ arrangement: RecordingTimelinePanel<RailHeader>.Arrangement) -> some View {

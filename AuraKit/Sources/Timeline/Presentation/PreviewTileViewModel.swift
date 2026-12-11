@@ -268,6 +268,7 @@ public final class PreviewTileViewModel {
             return
         }
         guard generation == loadGeneration, !Task.isCancelled else { return }
+        player.isMuted = true
         detachPlayback()
         let started = TilePlayback(window: window, timeline: recording.timeline, player: player)
         playback = started

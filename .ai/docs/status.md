@@ -40,6 +40,9 @@ confirmed that entering 1984 restored playback after updating to 0.8.0.
 ## Done
 - **Website feature flags.** The app reads global on/off values from the personal website while
   active and uses built-in defaults before the first valid response. The initial manifest is empty.
+- **Cameras 1.0.1.** The preview selector sits beside Settings, startup keeps the wall at Live,
+  and synchronized wall playback stays muted. The wall and camera detail timeline handles follow
+  a drag on both layout axes.
 - **One Cameras tab.** The default tab combines the wall summary, camera groups and preview
   setting with the synchronized timeline and a shared camera detail.
 - **Live Picture in Picture in Timeline Detail.** The detail uses Camera Detail’s live video

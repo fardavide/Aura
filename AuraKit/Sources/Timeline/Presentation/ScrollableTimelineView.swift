@@ -36,11 +36,6 @@ struct ScrollableTimelineView: View {
     @State private var scrubFeedback = ScrubFeedback()
 
     var body: some View {
-        glassCard
-            .auroraSheet(edge: arrangement.sheetEdge, showsGrabber: false)
-    }
-
-    @ViewBuilder private var glassCard: some View {
         switch arrangement {
         case .rail:
             // Measure the available space and size the content to it explicitly: `maxHeight:
@@ -63,10 +58,7 @@ struct ScrollableTimelineView: View {
                 TimelineTransportControls(arrangement: .stack, transport: transport)
             }
             .padding(16)
-            // No safe-area clearance here: `.auroraSheet(edge:)` (below, in `body`) already
-            // ignores the container safe area so the card sits flush behind the floating tab
-            // bar per decision #5 — padding for it here would double-reserve the same space and
-            // push the visible card up, leaving a gap between it and the bar.
+            // The enclosing sheet already extends the glass behind the floating tab bar.
         case .row:
             HStack(spacing: 24) {
                 TimelineClockLabel(clock: clock, arrangement: .row).frame(width: 190, alignment: .leading)

@@ -1,4 +1,4 @@
-# 0092. Website-hosted feature flags
+# 0095. Website-hosted feature flags
 
 Aura reads a public boolean manifest from <https://fardavide.dev/aura/feature-flags.json>. The
 website's existing GitHub Pages pipeline publishes it from `public/aura/feature-flags.json` in
