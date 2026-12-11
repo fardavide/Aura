@@ -1,0 +1,151 @@
+#if os(iOS)
+import SwiftUI
+import Testing
+import UIKit
+
+@testable import TimelinePresentation
+
+@Suite(.serialized)
+@MainActor
+struct CameraWallTimelineLayoutTests {
+    @Test func `given the expanded cameras timeline in its tab then the play button is fully visible`() async throws {
+        // given
+        let view = await timelineScreen(cameras: .success(snapshotCameras()), timeline: .success(quietTimelineFixture()))
+        try await withCamerasTab(view) { window in
+            // when
+            let deadline = Date(timeIntervalSinceNow: 1)
+            var visibleHeight = try visiblePlayButtonHeight(in: window)
+            while visibleHeight < 40, Date.now < deadline {
+                try await Task.sleep(for: .milliseconds(20))
+                visibleHeight = try visiblePlayButtonHeight(in: window)
+            }
+
+            // then
+            // The 48-point circle has a few antialiased edge rows. SwiftUI's accessibility frame
+            // can still report the full bounds even when the bottom is clipped or behind the tab bar.
+            #expect(visibleHeight >= 40)
+        }
+    }
+
+    @Test func `given partially retracted controls in the cameras tab then their lower edge fades`() async throws {
+        // given
+        let scenario = PartialDisclosureScenario()
+        try await withCamerasTab(scenario.controls) { window in
+            // when
+            let deadline = Date(timeIntervalSinceNow: 1)
+            while scenario.frame == nil, Date.now < deadline {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            let frame = try #require(scenario.frame)
+            let image = try screenImage(in: window)
+
+            // then
+            // Magenta over white leaves the green channel as a direct measure of the fade.
+            let body = try green(at: CGPoint(x: frame.midX, y: frame.maxY - 24), in: image)
+            let midway = try green(at: CGPoint(x: frame.midX, y: frame.maxY - 12), in: image)
+            let edge = try green(at: CGPoint(x: frame.midX, y: frame.maxY - 2), in: image)
+            #expect(body < 20)
+            #expect((40...220).contains(midway))
+            #expect(edge > 180)
+        }
+    }
+
+    private func withCamerasTab(_ view: some View, check: (UIWindow) async throws -> Void) async throws {
+        let host = UIHostingController(rootView: TabView {
+            Tab("Cameras", systemImage: "video") { view }
+            Tab("Events", systemImage: "bell") { Color.clear }
+            Tab("Exports", systemImage: "film.stack") { Color.clear }
+        }
+        .snapshotEnvironment()
+        .tint(.black))
+        host.overrideUserInterfaceStyle = .light
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let originalWindow = scene.keyWindow
+        let window = UIWindow(windowScene: scene)
+        let wereAnimationsEnabled = UIView.areAnimationsEnabled
+        UIView.setAnimationsEnabled(false)
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+            originalWindow?.makeKey()
+            UIView.setAnimationsEnabled(wereAnimationsEnabled)
+        }
+
+        host.view.layoutIfNeeded()
+        try await check(window)
+    }
+
+    private func screenImage(in window: UIWindow) throws -> CGImage {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let image = UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+        return try #require(image.cgImage)
+    }
+
+    private func visiblePlayButtonHeight(in window: UIWindow) throws -> Int {
+        // In the lower third of a quiet timeline, only the transport circle has a wide band
+        // of saturated gradient; the playhead and the sheet rim are narrow by design.
+        let bottom = window.bounds.insetBy(dx: 20, dy: 0).divided(atDistance: window.bounds.height / 3, from: .maxYEdge).slice
+        let image = try screenImage(in: window)
+        let crop = try #require(image.cropping(to: bottom.integral))
+        let context = try bitmap(drawing: crop)
+        let pixels = try #require(context.data?.assumingMemoryBound(to: UInt8.self))
+
+        var longestRun = 0
+        var currentRun = 0
+        for y in 0..<crop.height {
+            var gradientPixels = 0
+            for x in 0..<crop.width {
+                let offset = y * context.bytesPerRow + x * 4
+                let red = Int(pixels[offset])
+                let green = Int(pixels[offset + 1])
+                let blue = Int(pixels[offset + 2])
+                if red > 65, blue > 150, blue - green > 60 {
+                    gradientPixels += 1
+                }
+            }
+            currentRun = gradientPixels >= 10 ? currentRun + 1 : 0
+            longestRun = max(longestRun, currentRun)
+        }
+        return longestRun
+    }
+
+    private func green(at point: CGPoint, in image: CGImage) throws -> Int {
+        let sample = CGRect(x: point.x.rounded(.down), y: point.y.rounded(.down), width: 1, height: 1)
+        let pixel = try #require(image.cropping(to: sample))
+        let context = try bitmap(drawing: pixel)
+        let components = try #require(context.data?.assumingMemoryBound(to: UInt8.self))
+        return Int(components[1])
+    }
+
+    private func bitmap(drawing image: CGImage) throws -> CGContext {
+        let context = try #require(CGContext(
+            data: nil, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return context
+    }
+
+    @MainActor
+    private final class PartialDisclosureScenario {
+        private(set) var frame: CGRect?
+
+        var controls: some View {
+            let fullHeight: CGFloat = 140
+            return Color(red: 1, green: 0, blue: 1)
+                .frame(width: 80, height: fullHeight)
+                .modifier(TimelineBottomControls(visibleHeight: 80, disclosure: .expanded, fullHeight: fullHeight))
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { self.frame = $0 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+                .background(.white)
+        }
+    }
+}
+#endif

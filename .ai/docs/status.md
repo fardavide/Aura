@@ -38,6 +38,8 @@ settings remain unchanged, and each port remains editable independently. The use
 confirmed that entering 1984 restored playback after updating to 0.8.0.
 
 ## Done
+- **Cameras 1.0.3.** Play and pause work at Live without changing to recordings. The bottom
+  grip takes less space and retracting controls fade into the glass in both timeline panels.
 - **Website feature flags.** The app reads global on/off values from the personal website while
   active and uses built-in defaults before the first valid response. The initial manifest is empty.
 - **Cameras 1.0.1.** The preview selector sits beside Settings, startup keeps the wall at Live,

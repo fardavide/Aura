@@ -101,3 +101,4 @@ decision that supersedes an earlier one so readers can find the current rule and
 - [0093](decisions/0093-cameras-and-timeline-share-a-tab.md) Open Cameras at the live edge and keep camera filters and summary above the timeline.
 - [0094](decisions/0094-camera-wall-previews-and-timeline-handles.md) Keep the wall silent and give both timeline panels a handle that follows the drag.
 - [0095](decisions/0095-website-feature-flags.md) Serve global feature switches from the project website and keep built-in defaults available offline.
+- [0096](decisions/0096-live-wall-transport-and-bottom-sheet.md) Pause live previews in place and fade retracting timeline controls into the sheet glass.

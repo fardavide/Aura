@@ -43,6 +43,11 @@ CI builds both platforms and runs the tests on every push/PR to `main`.
 
 ## Changelog
 
+### 1.0.3 — 2026-12-11
+
+- **Pause the camera wall at Live.** Play resumes the live previews without jumping into recordings.
+- **A tighter timeline sheet.** The controls sit closer to the handle and fade under the bottom bars as you drag.
+
 ### 1.0.2 — 2026-12-11
 
 - **Remote feature availability.** Aura can read availability switches from its website for

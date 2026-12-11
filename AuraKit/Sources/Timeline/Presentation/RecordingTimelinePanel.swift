@@ -37,7 +37,9 @@ struct RecordingTimelinePanel<RailHeader: View>: View {
 
     var body: some View {
         content
-            .padding(arrangement == .rail ? 12 : 16)
+            .padding(arrangement == .rail
+                ? EdgeInsets(top: 12, leading: 12, bottom: 12, trailing: 12)
+                : EdgeInsets(top: 6, leading: 16, bottom: 10, trailing: 16))
             // A glide outliving the panel (a rotation mid-glide) would leave the scrub session
             // open and playback stranded paused — settle it on the way out.
             .onDisappear { interruptGlide() }

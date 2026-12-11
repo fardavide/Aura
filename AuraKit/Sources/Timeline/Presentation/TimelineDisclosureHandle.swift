@@ -12,6 +12,7 @@ struct TimelineDisclosureHandle: View {
     @Environment(\.layoutDirection) private var layoutDirection
 
     static let size: CGFloat = 44
+    static let bottomHeight: CGFloat = 26
 
     var body: some View {
         Button {
@@ -39,6 +40,8 @@ struct TimelineDisclosureHandle: View {
                 )
             }
         )
+        // The touch target extends above and below the visible strip.
+        .frame(height: edge == .bottom ? Self.bottomHeight : nil)
     }
 
     private func oriented(_ translation: CGSize) -> CGSize {

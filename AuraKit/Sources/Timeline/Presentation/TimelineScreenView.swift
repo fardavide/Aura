@@ -228,7 +228,7 @@ public struct TimelineScreenView: View {
             disclosure == .collapsed ? 0 : nil
         }
         return ZStack(alignment: .bottom) {
-            grid(cameras: cameras, bottomInset: TimelineDisclosureHandle.size + (visibleHeight ?? 180))
+            grid(cameras: cameras, bottomInset: TimelineDisclosureHandle.bottomHeight + (visibleHeight ?? 180))
             VStack(spacing: 0) {
                 TimelineDisclosureHandle(
                     edge: .bottom, controlsExtent: cardHeight ?? 0, identifier: "camera-wall-timeline-disclosure",
@@ -242,11 +242,7 @@ public struct TimelineScreenView: View {
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { cardHeight = $0 }
-                .frame(height: visibleHeight, alignment: .top)
-                .clipped()
-                .contentShape(.rect)
-                .allowsHitTesting(disclosure == .expanded)
-                .accessibilityHidden(disclosure == .collapsed)
+                .modifier(TimelineBottomControls(visibleHeight: visibleHeight, disclosure: disclosure, fullHeight: cardHeight))
             }
             .frame(maxWidth: .infinity)
             .auroraSheet(edge: .bottom, showsGrabber: false)

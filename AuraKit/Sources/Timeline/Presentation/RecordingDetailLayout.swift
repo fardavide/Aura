@@ -112,20 +112,13 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
     /// no matter how the *centering* math is done, since there's nowhere non-overlapping to center
     /// it into.
     private func stacked(insets: EdgeInsets, canvas: CGSize) -> some View {
-        let availableHeight = availableVideoHeight(in: canvas, bottomInset: insets.bottom)
+        let availableHeight = availableVideoHeight(in: canvas)
         let boxWidth = min(canvas.width, availableHeight * 16 / 9)
         let boxSize = CGSize(width: boxWidth, height: boxWidth * 9 / 16)
         return growingAboveThePanel(
             boxSize: boxSize, canvas: canvas, insets: insets, availableHeight: availableHeight, panelArrangement: .stacked
         )
         .auroraBackground()
-        // `.top` too, not just `.bottom` — `growableSlot` inside `growingAboveThePanel` already
-        // paints behind the nav bar on its own (its own explicit `growthCanvas` frame plus its own
-        // `.ignoresSafeArea(edges: .top)`); without it here too, the background and `surfaceHighlight`
-        // (meant to outline everything zoomed footage may legitimately cover) would stop short of
-        // it, understating the true growth extent.
-        .ignoresSafeArea(.container, edges: [.top, .bottom])
-        .overlay { surfaceHighlight }
     }
 
     /// The landscape rail sits beside the video. The aspect-fit bounds remain the video's
@@ -172,29 +165,17 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
         // Also capped by `availableHeight` — see `stacked`'s identical reasoning; a wide, short
         // iPad-landscape canvas is exactly the case where a width-only cap produces a box taller
         // than the space actually free above the panel.
-        let availableHeight = availableVideoHeight(in: canvas, bottomInset: insets.bottom)
+        let availableHeight = availableVideoHeight(in: canvas)
         let boxWidth = min(max(0, canvas.width - 40), Self.splitPanelMaxWidth, availableHeight * 16 / 9)
         let boxSize = CGSize(width: boxWidth, height: boxWidth * 9 / 16)
         return growingAboveThePanel(
             boxSize: boxSize, canvas: canvas, insets: insets, availableHeight: availableHeight, panelArrangement: .split
         )
         .auroraBackground()
-        // `.top` too — see `stacked`'s identical reasoning.
-        .ignoresSafeArea(.container, edges: [.top, .bottom])
-        .overlay { surfaceHighlight }
     }
 
-    /// `.stacked` and `.split`'s shared composition: the video sits centred in the gap between the
-    /// top of `canvas` (the nav bar's bottom edge — see `body`'s doc comment) and the panel, at
-    /// rest, but is free to grow past *both* boundaries when zoomed, all the way past the true
-    /// screen edges — behind the nav bar and behind the panel — matching `LiveVideoLayout`. The two
-    /// states need different reference frames: growth uses `growthCanvas` (`canvas` plus the nav
-    /// bar's own height, via an explicit frame on `growableSlot` plus `.ignoresSafeArea(edges: .top)`
-    /// — the picture is otherwise capped at the nav bar's bottom edge no matter how far zoomed, same
-    /// gap `LiveVideoLayout.cardVideoSurface`'s own `growthCanvas` fixed), while the rest-state
-    /// position uses the measured height of the expanded controls and the fixed height of the
-    /// handle. Keeping those measurements separate gives the picture its new position in the
-    /// same animation as the disclosure.
+    /// The controls sit in the safe area. The glass extends behind system chrome and the
+    /// video has a separate canvas for zooming behind the navigation bar and timeline.
     private func growingAboveThePanel(
         boxSize: CGSize,
         canvas: CGSize,
@@ -202,51 +183,37 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
         availableHeight: CGFloat,
         panelArrangement: RecordingTimelinePanel<RailHeader>.Arrangement
     ) -> some View {
-        let insetTop = insets.top
         let topInset = max(0, (availableHeight - boxSize.height) / 2)
-        // `growableSlot` gets an *explicit* frame taller than `canvas` by `insetTop` — the nav bar's
-        // own height, which `canvas` (like `LiveVideoLayout`'s `restCanvas`) already excludes — plus
-        // `.ignoresSafeArea(edges: .top)`, so it measures and clips against the true screen top
-        // instead of stopping at the nav bar's bottom edge. Same mechanism as
-        // `LiveVideoLayout.cardVideoSurface`'s `growthCanvas`, adapted for `.top` alignment: content
-        // there renders flush to *this bigger frame's* own top, so the rest-state box needs the
-        // extra `insetTop` folded into its downward shift too, or it would sit `insetTop` too high —
-        // poking out from behind the nav bar even at rest.
-        let growthCanvas = CGSize(width: canvas.width, height: canvas.height + insetTop)
-        // The panel sits in its own `VStack` with a leading `Spacer`, not directly in the outer
-        // `ZStack` — a bare `ZStack` proposes its own (canvas-sized) size to *every* child
-        // uniformly, and `RecordingTimelinePanel`'s content has enough internal flexibility to
-        // actually grow into that oversized proposal (confirmed: it visibly expanded to swallow
-        // the whole canvas, hiding the video entirely, before this was caught and fixed). A
-        // `VStack` measures the panel at its own intrinsic height first and hands only the
-        // *leftover* space to the `Spacer` — the same reason the original, pre-growth `VStack`
-        // layout never had this problem.
-        return ZStack {
-            growableSlot(boxSize: boxSize, alignment: .top, topInset: topInset + insetTop)
-                .frame(width: growthCanvas.width, height: growthCanvas.height)
-                .ignoresSafeArea(edges: .top)
-            VStack(spacing: 0) {
-                Spacer(minLength: 0)
+        let growthHeight = canvas.height + insets.top + insets.bottom
+        return Color.clear
+            .frame(width: canvas.width, height: canvas.height)
+            .overlay(alignment: .top) {
+                growableSlot(boxSize: boxSize, alignment: .top, topInset: topInset + insets.top)
+                    .frame(width: canvas.width, height: growthHeight)
+                    .offset(y: -insets.top)
+            }
+            .overlay(alignment: .bottom) {
                 VStack(spacing: 0) {
                     TimelineDisclosureHandle(
                         edge: .bottom, controlsExtent: expandedControlsHeight ?? 0, identifier: "recording-timeline-disclosure",
                         disclosure: $disclosure, drag: $disclosureDrag
                     )
                     panel(panelArrangement)
-                        .padding(.bottom, insets.bottom)
                         .fixedSize(horizontal: false, vertical: true)
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { expandedControlsHeight = $0 }
-                        .frame(height: visibleBottomControlsHeight, alignment: .top)
-                        .clipped()
-                        .contentShape(.rect)
-                        .allowsHitTesting(disclosure == .expanded)
-                        .accessibilityHidden(disclosure == .collapsed)
+                        .modifier(TimelineBottomControls(
+                            visibleHeight: visibleBottomControlsHeight, disclosure: disclosure, fullHeight: expandedControlsHeight
+                        ))
                 }
                 .frame(maxWidth: .infinity)
                 .auroraSheet(edge: .bottom, showsGrabber: false)
             }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .overlay(alignment: .top) {
+                surfaceHighlight
+                    .frame(width: canvas.width, height: growthHeight)
+                    .offset(y: -insets.top)
+                    .allowsHitTesting(false)
+            }
     }
 
     /// The rail's zoomable video area — the video's own aspect-fit bounds are both the rest-state
@@ -409,8 +376,8 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
         reduceMotion ? nil : .auroraSlotCrossfade
     }
 
-    private func availableVideoHeight(in canvas: CGSize, bottomInset: CGFloat) -> CGFloat {
-        max(0, canvas.height - (visibleBottomControlsHeight ?? bottomInset) - TimelineDisclosureHandle.size)
+    private func availableVideoHeight(in canvas: CGSize) -> CGFloat {
+        max(0, canvas.height - (visibleBottomControlsHeight ?? 0) - TimelineDisclosureHandle.bottomHeight)
     }
 
     private var visibleBottomControlsHeight: CGFloat? {
