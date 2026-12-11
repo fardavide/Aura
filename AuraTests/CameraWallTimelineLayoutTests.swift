@@ -13,11 +13,13 @@ struct CameraWallTimelineLayoutTests {
         let view = await timelineScreen(cameras: .success(snapshotCameras()), timeline: .success(quietTimelineFixture()))
         try await withCamerasTab(view) { window in
             // when
+            // Only the transport circle has a wide band of saturated gradient in this area.
+            let bottom = window.bounds.insetBy(dx: 20, dy: 0).divided(atDistance: window.bounds.height / 3, from: .maxYEdge).slice
             let deadline = Date(timeIntervalSinceNow: 1)
-            var visibleHeight = try visiblePlayButtonHeight(in: window)
+            var visibleHeight = try visibleGradientHeight(in: window, within: bottom)
             while visibleHeight < 40, Date.now < deadline {
                 try await Task.sleep(for: .milliseconds(20))
-                visibleHeight = try visiblePlayButtonHeight(in: window)
+                visibleHeight = try visibleGradientHeight(in: window, within: bottom)
             }
 
             // then
@@ -89,6 +91,25 @@ struct CameraWallTimelineLayoutTests {
         }
     }
 
+    @Test(arguments: [RecordingSlot.failed, .liveUnavailable])
+    func `given live footage is unavailable then Retry is visible in the video area`(slot: RecordingSlot) async throws {
+        let overlay = RecordingHeroOverlay(
+            state: detailState(instant: snapshotNow, isPlaying: false, slot: slot, isLive: true, isPlayable: false),
+            toggleMute: {}, retryLive: {}, livePlayback: nil
+        )
+        try await withCamerasTab(overlay) { window in
+            // The Retry button is the only saturated gradient in the middle of the plain video area.
+            let videoArea = window.bounds.insetBy(dx: 24, dy: window.bounds.height / 3)
+            let deadline = Date(timeIntervalSinceNow: 1)
+            var visibleHeight = try visibleGradientHeight(in: window, within: videoArea)
+            while visibleHeight < 16, Date.now < deadline {
+                try await Task.sleep(for: .milliseconds(20))
+                visibleHeight = try visibleGradientHeight(in: window, within: videoArea)
+            }
+            #expect(visibleHeight >= 16)
+        }
+    }
+
     private func withCamerasTab(_ view: some View, check: (UIWindow) async throws -> Void) async throws {
         let host = UIHostingController(rootView: TabView {
             Tab("Cameras", systemImage: "video") { view }
@@ -126,12 +147,9 @@ struct CameraWallTimelineLayoutTests {
         return try #require(image.cgImage)
     }
 
-    private func visiblePlayButtonHeight(in window: UIWindow) throws -> Int {
-        // In the lower third of a quiet timeline, only the transport circle has a wide band
-        // of saturated gradient; the playhead and the sheet rim are narrow by design.
-        let bottom = window.bounds.insetBy(dx: 20, dy: 0).divided(atDistance: window.bounds.height / 3, from: .maxYEdge).slice
+    private func visibleGradientHeight(in window: UIWindow, within region: CGRect) throws -> Int {
         let image = try screenImage(in: window)
-        let crop = try #require(image.cropping(to: bottom.integral))
+        let crop = try #require(image.cropping(to: region.integral))
         let context = try bitmap(drawing: crop)
         let pixels = try #require(context.data?.assumingMemoryBound(to: UInt8.self))
 

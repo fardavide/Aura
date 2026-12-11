@@ -615,6 +615,9 @@ public final class RecordingPlayerViewModel {
     }
 
     public func goLive() async {
+        if slot == .liveUnavailable {
+            display = .loading
+        }
         await seek(to: span.end)
     }
 
@@ -633,7 +636,7 @@ public final class RecordingPlayerViewModel {
     /// behind the loaded copy, so it is refetched once. When there is nothing new to play, hand
     /// off to the live stream if available, or hold the last recorded frame.
     func advanceToNextWindow() async {
-        if await loadFollowingWindow() { return }
+        if await loadFollowingWindow(settleIfNewestWindowIsEmpty: true) { return }
         let playableBeforeRefetch = timeline.playableDuration
         // A user action taken while the refetch was in flight is newer intent — a superseded or
         // failed refetch must neither re-mark the playhead live nor pause what they resumed.
@@ -642,6 +645,10 @@ public final class RecordingPlayerViewModel {
             followsLiveEdge = liveSource == nil
             return
         }
+        settleAtLiveEdge()
+    }
+
+    private func settleAtLiveEdge() {
         followsLiveEdge = true
         if let liveSource, isPlaying, exportSelection == nil {
             instant = span.end
@@ -669,13 +676,16 @@ public final class RecordingPlayerViewModel {
     /// Loads the hour after the current one. Answers `false` without touching anything when that
     /// hour hasn't happened yet, which is how the live edge is recognised.
     @discardableResult
-    private func loadFollowingWindow() async -> Bool {
+    private func loadFollowingWindow(settleIfNewestWindowIsEmpty: Bool = false) async -> Bool {
         while !Task.isCancelled {
             let mode = speed.recordingMode
             let next = RecordingWindow.containing(window.end, mode: mode)
             guard next.start < now() else { return false }
-            guard await load(window: next, seeking: .instant(next.start), stopWhenEmpty: mode == .standard) else { return true }
-            if mode == .fastForward, case .noFootage = display { continue }
+            guard await load(
+                window: next, seeking: .instant(next.start), stopWhenEmpty: mode == .standard,
+                settleIfNewestWindowIsEmpty: settleIfNewestWindowIsEmpty
+            ) else { return true }
+            if mode == .fastForward, window == next, case .noFootage = display { continue }
             return true
         }
         return true
@@ -684,7 +694,12 @@ public final class RecordingPlayerViewModel {
     /// Answers whether the window was applied — `false` for a superseded or failed load, so a
     /// caller with follow-up state changes (the live-hour catch-up) knows to drop them too.
     @discardableResult
-    private func load(window newWindow: TimeRange, seeking target: SeekTarget, stopWhenEmpty: Bool = true) async -> Bool {
+    private func load(
+        window newWindow: TimeRange,
+        seeking target: SeekTarget,
+        stopWhenEmpty: Bool = true,
+        settleIfNewestWindowIsEmpty: Bool = false
+    ) async -> Bool {
         guard !Task.isCancelled else { return false }
         loadGeneration += 1
         let generation = loadGeneration
@@ -714,6 +729,10 @@ public final class RecordingPlayerViewModel {
             return true
         }
         guard playback.timeline.playableDuration > 0 else {
+            if settleIfNewestWindowIsEmpty, newWindow.contains(now()) {
+                settleAtLiveEdge()
+                return true
+            }
             window = newWindow
             timeline = playback.timeline
             detachPlayer()

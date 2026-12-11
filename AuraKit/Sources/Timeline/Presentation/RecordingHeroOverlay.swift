@@ -107,6 +107,11 @@ struct RecordingHeroOverlay: View {
             Text("No live stream or recent recording is available.")
                 .auroraText(.body)
                 .foregroundStyle(.auroraTextSecondary)
+            if let retryLive {
+                Button("Retry", action: retryLive)
+                    .buttonStyle(.auroraGradient)
+                    .padding(.top, 12)
+            }
         }
         .multilineTextAlignment(.center)
         .padding(.horizontal, 24)

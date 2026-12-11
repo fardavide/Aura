@@ -202,7 +202,7 @@ private func emptyFilmstrip() -> RecordingFilmstripStore {
 
 /// A playhead 33.4 hours into the two-day span — inside the rich fixture's busy stretch, with
 /// markers on both sides of it so the jump buttons and the marker lane both have something to show.
-private func detailState(
+func detailState(
     instant: Date = snapshotSpanStart.addingTimeInterval(33.4 * 3600),
     timeline: DayTimeline = richTimelineFixture(),
     zoom: TimelineZoom = .day,

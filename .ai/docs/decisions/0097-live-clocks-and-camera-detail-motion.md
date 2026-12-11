@@ -7,9 +7,10 @@ updates within one recording window share a request. Crossing into a different w
 supersede a pending request, and cancellation leaves the tile free to load again.
 
 Detail holds the last video frame while checking for more footage at the end of a recording.
-When playback catches up, it hands off to the configured live stream. With no live stream it
-settles just inside the latest available recording in the current window. If that window is empty,
-the Live view explains the missing media and the Live control can retry the recording fetch.
+When playback catches up, it hands off to the configured live stream, including when a new current
+hour starts empty. Empty historical hours still show a recording gap. With no live stream, Live
+settles on the latest available recording. If there is no picture, the Live view explains the
+missing media and provides a Retry button directly in the video area.
 
 The bottom timeline fade shrinks with the hidden portion of the controls as the sheet approaches
 full height. One continuous mask covers the expanded and retracted positions.
