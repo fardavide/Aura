@@ -24,7 +24,7 @@ struct RecordingHeroOverlay: View {
         case .noFootage: noFootage
         case .liveUnavailable: liveUnavailable
         case .failed:
-            if let retryLive {
+            if let retryLive, livePlayback != nil {
                 LivePlaybackFailureView(retry: retryLive)
             } else {
                 failed
@@ -107,18 +107,13 @@ struct RecordingHeroOverlay: View {
             Text("No live stream or recent recording is available.")
                 .auroraText(.body)
                 .foregroundStyle(.auroraTextSecondary)
-            if let retryLive {
-                Button("Retry", action: retryLive)
-                    .buttonStyle(.auroraGradient)
-                    .padding(.top, 12)
-            }
+            retryButton
         }
         .multilineTextAlignment(.center)
         .padding(.horizontal, 24)
     }
 
-    /// The stack the live camera screen draws for "No live stream", so both player screens fail
-    /// the same way.
+    /// Recording requests can fail even while the playhead is at Live.
     private var failed: some View {
         VStack(spacing: 5) {
             Image(systemName: "wifi.slash")
@@ -131,9 +126,18 @@ struct RecordingHeroOverlay: View {
             Text("Check your connection settings.")
                 .auroraText(.body)
                 .foregroundStyle(.auroraTextTertiary)
+            retryButton
         }
         .multilineTextAlignment(.center)
         .padding(.horizontal, 24)
+    }
+
+    @ViewBuilder private var retryButton: some View {
+        if let retryLive {
+            Button("Retry", action: retryLive)
+                .buttonStyle(.auroraGradient)
+                .padding(.top, 12)
+        }
     }
 
     private var identity: some View {

@@ -186,37 +186,45 @@ func timelineScreen(
         },
         // Never invoked in a snapshot — the destination is only built once a tile is tapped.
         makeRecordingPlayerViewModel: { camera, instant, startMode in
-            RecordingPlayerViewModel(
-                camera: camera,
-                recordings: GetCameraRecordings(repository: FakeCameraRecordingsRepository(.success([]))),
-                getDayTimeline: GetDayTimeline(
-                    repository: FakeCameraDayTimelineRepository(.success(quietTimelineFixture()))
-                ),
-                createExport: CreateExport(repository: FakeExportsRepository(.success([]))),
-                getExport: GetExport(repository: FakeExportsRepository(.success([]))),
-                filmstrip: RecordingFilmstripStore(
-                    camera: camera.name,
-                    previews: GetCameraPreviews(provider: FakeCameraPreviewProvider()),
-                    imageLoader: FakePreviewImageLoader()
-                ),
-                scrubPreview: PreviewTileViewModel(
-                    camera: camera,
-                    previews: GetCameraPreviews(provider: FakeCameraPreviewProvider()),
-                    recordings: GetCameraRecordings(
-                        repository: FakeCameraRecordingsRepository(.success([]))
-                    ),
-                    imageLoader: FakePreviewImageLoader()
-                ),
-                liveSource: nil,
-                now: { snapshotNow },
-                startingAt: instant,
-                days: snapshotDays,
-                startMode: startMode
-            )
+            recordingPlayerFixture(camera: camera, startingAt: instant, startMode: startMode)
         },
         loadRecordingPreview: { _, _ in nil },
         onOpenSettings: {},
         onOpenExports: {}
+    )
+}
+
+@MainActor
+func recordingPlayerFixture(
+    camera: Camera,
+    startingAt instant: Date,
+    startMode: RecordingPlayerViewModel.StartMode,
+    recordings: Result<[RecordingSegment], TimelineError> = .success([])
+) -> RecordingPlayerViewModel {
+    RecordingPlayerViewModel(
+        camera: camera,
+        recordings: GetCameraRecordings(repository: FakeCameraRecordingsRepository(recordings)),
+        getDayTimeline: GetDayTimeline(
+            repository: FakeCameraDayTimelineRepository(.success(quietTimelineFixture()))
+        ),
+        createExport: CreateExport(repository: FakeExportsRepository(.success([]))),
+        getExport: GetExport(repository: FakeExportsRepository(.success([]))),
+        filmstrip: RecordingFilmstripStore(
+            camera: camera.name,
+            previews: GetCameraPreviews(provider: FakeCameraPreviewProvider()),
+            imageLoader: FakePreviewImageLoader()
+        ),
+        scrubPreview: PreviewTileViewModel(
+            camera: camera,
+            previews: GetCameraPreviews(provider: FakeCameraPreviewProvider()),
+            recordings: GetCameraRecordings(repository: FakeCameraRecordingsRepository(.success([]))),
+            imageLoader: FakePreviewImageLoader()
+        ),
+        liveSource: nil,
+        now: { snapshotNow },
+        startingAt: instant,
+        days: snapshotDays,
+        startMode: startMode
     )
 }
 

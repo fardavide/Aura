@@ -3,6 +3,7 @@ import SwiftUI
 import Testing
 import UIKit
 
+import TimelineDomain
 @testable import TimelinePresentation
 
 @Suite(.serialized)
@@ -100,6 +101,44 @@ struct CameraWallTimelineLayoutTests {
         try await withCamerasTab(overlay) { window in
             // The Retry button is the only saturated gradient in the middle of the plain video area.
             let videoArea = window.bounds.insetBy(dx: 24, dy: window.bounds.height / 3)
+            let deadline = Date(timeIntervalSinceNow: 1)
+            var visibleHeight = try visibleGradientHeight(in: window, within: videoArea)
+            while visibleHeight < 16, Date.now < deadline {
+                try await Task.sleep(for: .milliseconds(20))
+                visibleHeight = try visibleGradientHeight(in: window, within: videoArea)
+            }
+            #expect(visibleHeight >= 16)
+        }
+    }
+
+    @Test func `given no live source when recordings fail at the live edge then the detail offers Retry`() async throws {
+        // given
+        let camera = try #require(snapshotCameras().first)
+        let model = recordingPlayerFixture(
+            camera: camera, startingAt: snapshotNow, startMode: .automatic, recordings: .failure(.unreachable)
+        )
+
+        // when
+        await model.loadIfNeeded()
+        try #require(model.state.isLive)
+        try #require(model.state.slot == .failed)
+        let view = NavigationStack {
+            RecordingPlayerView(
+                viewModel: model,
+                cameras: [camera],
+                makeViewModel: { camera, instant, mode in
+                    recordingPlayerFixture(camera: camera, startingAt: instant, startMode: mode)
+                },
+                loadPreview: { _, _ in nil },
+                onOpenExports: {}
+            )
+        }
+
+        // then
+        try await withCamerasTab(view) { window in
+            // The camera slot is above the timeline. Only Retry has a saturated gradient here.
+            let videoArea = window.bounds.insetBy(dx: 24, dy: 0)
+                .divided(atDistance: window.bounds.height / 2, from: .minYEdge).slice
             let deadline = Date(timeIntervalSinceNow: 1)
             var visibleHeight = try visibleGradientHeight(in: window, within: videoArea)
             while visibleHeight < 16, Date.now < deadline {

@@ -130,6 +130,25 @@ struct RecordingPlayerViewModelTests {
         #expect(sut.instant == at(7249.5))
     }
 
+    @Test func `given an empty new hour and no live source when opening at live then the previous hour supplies the picture`() async {
+        // given
+        let clock = Clock(at(7202))
+        let previousHour = TimeRange(start: at(3600), end: at(7200))
+        let recentFootage = footage(from: 3600, to: 7198)
+        let repository = FakeCameraRecordingsRepository(.success([]))
+        repository.segmentsForWindow = { .success($0 == previousHour ? recentFootage : []) }
+        let sut = makeViewModel(repository: repository, startingAt: clock.instant, clock: clock)
+
+        // when
+        await sut.loadIfNeeded()
+
+        // then
+        #expect(repository.lastWindow == previousHour)
+        #expect(sut.state.isLive)
+        #expect(sut.state.slot == .footage)
+        #expect(sut.instant == at(7197.5))
+    }
+
     @Test func `given no live source or recording when opening at live then it reports the live view is unavailable`() async {
         let sut = makeViewModel(segments: [], startingAt: now)
 
@@ -161,7 +180,7 @@ struct RecordingPlayerViewModelTests {
 
         await sut.goLive()
 
-        #expect(repository.fetchCount == 2)
+        #expect(repository.fetchCount == 4)
     }
 
     @Test func `given a paused playhead near live when switching cameras then the same moment opens paused`() async {
@@ -1291,6 +1310,26 @@ struct RecordingPlayerViewModelTests {
         #expect(sut.instant == at(7249.5))
         #expect(sut.hasFootage)
         #expect(sut.state.isLive)
+    }
+
+    @Test func `given an empty new hour and no live source when tapping Live then the previous hour supplies the picture`() async throws {
+        // given
+        let clock = Clock(at(7202))
+        let previousHour = TimeRange(start: at(3600), end: at(7200))
+        let recentFootage = footage(from: 3600, to: 7198)
+        let repository = FakeCameraRecordingsRepository(.success([]))
+        repository.segmentsForWindow = { .success($0 == previousHour ? recentFootage : []) }
+        let sut = makeViewModel(repository: repository, startingAt: at(5000), clock: clock)
+        await sut.loadIfNeeded()
+        try #require(!sut.state.isLive)
+
+        // when
+        await sut.goLive()
+
+        // then
+        #expect(sut.state.isLive)
+        #expect(sut.state.slot == .footage)
+        #expect(sut.instant == at(7197.5))
     }
 
     @Test func `given a recording opened at the live edge then it reads live from the start`() async {

@@ -353,7 +353,7 @@ public final class RecordingPlayerViewModel {
         switch startMode {
         case .automatic:
             isRecordingPlaying = true
-            target = .instant(instant)
+            target = followsLiveEdge && liveSource == nil ? .liveRecordingEdge(instant) : .instant(instant)
         case .cameraSwitch(let isPlaying):
             isRecordingPlaying = isPlaying
             target = .cameraSwitch(instant)
@@ -363,9 +363,7 @@ public final class RecordingPlayerViewModel {
         }
         async let overlays = loadOverlays(in: span)
         async let preview: Void = scrubPreview.prepare(range: span, at: instant)
-        if await load(window: window, seeking: target) {
-            settleOnNewestRecording()
-        }
+        await load(window: window, seeking: target)
         _ = await overlays
         _ = await preview
     }
@@ -615,10 +613,19 @@ public final class RecordingPlayerViewModel {
     }
 
     public func goLive() async {
-        if slot == .liveUnavailable {
+        guard liveSource == nil else {
+            await seek(to: span.end)
+            return
+        }
+        let liveSlot = slot
+        if followsLiveEdge, liveSlot == .liveUnavailable || liveSlot == .failed {
             display = .loading
         }
-        await seek(to: span.end)
+        speedLoad?.cancel()
+        speed = .oneX
+        followsLiveEdge = true
+        let edge = span.end
+        await load(window: RecordingWindow.containing(edge), seeking: .liveRecordingEdge(edge))
     }
 
     private func settleOnNewestRecording() {
@@ -626,9 +633,8 @@ public final class RecordingPlayerViewModel {
         // so the edge itself usually has no footage. Park a hair inside the newest clip instead,
         // where the readout, the footage check and the shown frame agree.
         guard followsLiveEdge, !isScrubbing, case .ready = display, !hasFootage, timeline.playableDuration > 0 else { return }
-        let playerTime = max(0, timeline.playableDuration - Self.liveSettleBackoff)
-        apply(instant: timeline.instant(atPlayerTime: playerTime))
-        movePlayer(toPlayerTime: playerTime, exact: true)
+        apply(instant: timeline.instant(atPlayerTime: newestRecordedPlayerTime))
+        movePlayer(toPlayerTime: newestRecordedPlayerTime, exact: true)
     }
 
     /// The stream played out. Continues into the next hour when there is one. Otherwise playback
@@ -695,7 +701,7 @@ public final class RecordingPlayerViewModel {
     /// caller with follow-up state changes (the live-hour catch-up) knows to drop them too.
     @discardableResult
     private func load(
-        window newWindow: TimeRange,
+        window requestedWindow: TimeRange,
         seeking target: SeekTarget,
         stopWhenEmpty: Bool = true,
         settleIfNewestWindowIsEmpty: Bool = false
@@ -705,7 +711,20 @@ public final class RecordingPlayerViewModel {
         let generation = loadGeneration
         let prepared: PreparedRecordingWindow
         do {
-            prepared = try await preloader.load(window: newWindow, mode: speed.recordingMode)
+            let mode = speed.recordingMode
+            let current = try await preloader.load(window: requestedWindow, mode: mode)
+            if case .liveRecordingEdge = target,
+               current.recording.timeline.playableDuration == 0,
+               requestedWindow.start > span.start,
+               followsLiveEdge, generation == loadGeneration, !Task.isCancelled {
+                // An in-progress hour can be empty for a few seconds. Check its predecessor
+                // before replacing the video with the unavailable message.
+                let precedingWindow = RecordingWindow.containing(requestedWindow.start.addingTimeInterval(-1), mode: mode)
+                let preceding = try await preloader.load(window: precedingWindow, mode: mode)
+                prepared = preceding.recording.timeline.playableDuration > 0 ? preceding : current
+            } else {
+                prepared = current
+            }
         } catch {
             // A torn-down fetch (the screen was left) is not a server failure — leave the state
             // for whatever replaces it rather than flashing an error on the way out.
@@ -720,9 +739,18 @@ public final class RecordingPlayerViewModel {
         }
         guard generation == loadGeneration, !Task.isCancelled else { return false }
         let playback = prepared.recording
+        let newWindow = playback.timeline.window
         // The live hour's catch-up refetch found nothing new: the player is already parked on the
         // newest frame, and rebuilding it would only blank the picture for the same frames.
-        if newWindow == window, playback.timeline == timeline, case .ready = display { return true }
+        if newWindow == window, playback.timeline == timeline, case .ready = display {
+            if case .liveRecordingEdge = target, !isScrubbing {
+                let resolved = resolve(target)
+                apply(instant: resolved)
+                movePlayer(toPlayerTime: timeline.playerTime(at: resolved), exact: true)
+                setPlaying(isPlaying)
+            }
+            return true
+        }
         if case .live = display, followsLiveEdge {
             window = newWindow
             timeline = playback.timeline
@@ -780,7 +808,17 @@ public final class RecordingPlayerViewModel {
         switch target {
         case .instant(let instant), .cameraSwitch(let instant): instant
         case .latestFootage: timeline.instant(atPlayerTime: timeline.playableDuration)
+        case .liveRecordingEdge(let instant):
+            if timeline.playableDuration == 0 || timeline.hasFootage(at: instant) {
+                instant
+            } else {
+                timeline.instant(atPlayerTime: newestRecordedPlayerTime)
+            }
         }
+    }
+
+    private var newestRecordedPlayerTime: TimeInterval {
+        max(0, timeline.playableDuration - Self.liveSettleBackoff)
     }
 
     /// Streams this camera's overlay windows into the track, newest first, and answers how many
@@ -928,4 +966,5 @@ private enum SeekTarget {
     case instant(Date)
     case cameraSwitch(Date)
     case latestFootage
+    case liveRecordingEdge(Date)
 }

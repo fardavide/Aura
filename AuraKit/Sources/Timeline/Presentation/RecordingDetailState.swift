@@ -99,9 +99,9 @@ public enum RecordingSlot: Equatable, Sendable {
     case loading
     /// A picture is up: the recording, the live stream, or the low-resolution material a drag shows.
     case footage
-    /// Nothing recorded under the playhead — a gap, an hour holding no footage, or the live edge
-    /// before the newest segment has landed.
+    /// A recording gap at the selected historical instant.
     case noFootage
+    /// Neither live video nor recent recorded footage is available.
     case liveUnavailable
     case failed
 }

@@ -7,6 +7,7 @@ import TimelineDomain
 /// change what a later window fetch returns — new footage, a gap, or a failure.
 public final class FakeCameraRecordingsRepository: CameraRecordingsRepository, @unchecked Sendable {
     public var result: Result<[RecordingSegment], TimelineError>
+    public var segmentsForWindow: (@Sendable (TimeRange) -> Result<[RecordingSegment], TimelineError>)?
     public var source: CameraStreamSource
     public var clipsResult: Result<[RecordingClip], TimelineError> = .success([])
     public var clipsForWindow: (@Sendable (TimeRange) -> Result<[RecordingClip], TimelineError>)?
@@ -29,6 +30,7 @@ public final class FakeCameraRecordingsRepository: CameraRecordingsRepository, @
         fetchCount += 1
         lastWindow = window
         if let onSegments { await onSegments(fetchCount) }
+        if let segmentsForWindow { return try segmentsForWindow(window).get() }
         return try result.get()
     }
 
