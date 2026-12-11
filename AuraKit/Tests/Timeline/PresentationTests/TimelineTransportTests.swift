@@ -317,6 +317,61 @@ struct TimelineTransportTests {
         #expect(scenario.sut.isPlaying)
     }
 
+    @Test func `given playback restarted in history after a live pause when playback reaches Live then the wall keeps playing`() {
+        // given
+        let scenario = Scenario(instant: at(1000))
+        scenario.sut.togglePlayPause()
+        scenario.scrub(to: at(950))
+        scenario.sut.togglePlayPause()
+
+        // when
+        scenario.sut.advance(byRealSeconds: 51)
+
+        // then
+        #expect(scenario.sut.showsLivePreviews)
+        #expect(scenario.sut.isWallPlaying)
+    }
+
+    @Test func `given playback restarted in history after a live pause when scrubbing to Live then the wall keeps playing`() {
+        // given
+        let scenario = Scenario(instant: at(1000))
+        scenario.sut.togglePlayPause()
+        scenario.scrub(to: at(950))
+        scenario.sut.togglePlayPause()
+
+        // when
+        scenario.scrub(to: at(1000))
+
+        // then
+        #expect(scenario.sut.showsLivePreviews)
+        #expect(scenario.sut.isWallPlaying)
+    }
+
+    @Test func `given a paused live wall when scrubbing through history and back to Live then the wall stays paused`() {
+        // given
+        let scenario = Scenario(instant: at(1000))
+        scenario.sut.togglePlayPause()
+
+        // when
+        scenario.scrub(to: at(950))
+        scenario.scrub(to: at(1000))
+
+        // then
+        #expect(scenario.sut.showsLivePreviews)
+        #expect(!scenario.sut.isWallPlaying)
+    }
+
+    @Test func `given playback was paused in history when scrubbing to Live then the wall stays paused`() {
+        let scenario = Scenario(instant: at(1000))
+        scenario.scrub(to: at(950))
+        scenario.sut.togglePlayPause()
+
+        scenario.scrub(to: at(1000))
+
+        #expect(scenario.sut.showsLivePreviews)
+        #expect(!scenario.sut.isWallPlaying)
+    }
+
     @Test func `given repeated interaction phases then the resume intent survives them`() {
         // given — a scroll reports tracking, then interacting, then decelerating, each as a begin
         let scenario = Scenario(instant: at(400))
@@ -375,6 +430,14 @@ private struct Scenario {
         clock = ScrubClock(instant: instant)
         sut = TimelineTransport(clock: clock, now: now, span: span)
         sut.update(gaps: gaps, span: span)
+    }
+
+    func scrub(to instant: Date) {
+        sut.beginInteraction()
+        clock.beginScrub()
+        clock.scrub(to: instant)
+        clock.endScrub()
+        sut.endInteraction()
     }
 }
 

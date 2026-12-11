@@ -5,6 +5,7 @@ refresh on their own cadence, and scrubbing or playing a recording shows the sel
 time. A drag from a playing live wall starts recording playback when it settles in history. Clock
 updates within one recording window share a request. Crossing into a different window can
 supersede a pending request, and cancellation leaves the tile free to load again.
+An explicit play or pause in recordings carries over when the wall returns to Live.
 
 Detail holds the last video frame while checking for more footage at the end of a recording.
 When playback catches up, it hands off to the configured live stream, including when a new current

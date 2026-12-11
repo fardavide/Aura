@@ -55,6 +55,8 @@ public final class TimelineTransport {
             isLivePreviewPaused.toggle()
         } else {
             isPlaying.toggle()
+            // An explicit choice in recordings replaces an earlier Live pause or play.
+            isLivePreviewPaused = !isPlaying
         }
     }
 
