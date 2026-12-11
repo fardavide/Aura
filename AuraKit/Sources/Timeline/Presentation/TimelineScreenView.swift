@@ -27,7 +27,9 @@ public struct TimelineScreenView: View {
     private let onOpenExports: () -> Void
 
     @State private var tiles = TileStore()
-    @State private var cardHeight: CGFloat = 180
+    @State private var cardHeight: CGFloat?
+    @State private var disclosure: RecordingTimelineDisclosure
+    @GestureState private var disclosureDrag: CGSize?
     @State private var openedRecording: RecordingRoute?
     @Environment(\.scenePhase) private var scenePhase
     // Pinned outside the grid's ScrollView (except over the side-by-side grid — see `showsHeader`),
@@ -89,6 +91,7 @@ public struct TimelineScreenView: View {
     public init(
         viewModel: TimelineScreenViewModel,
         cameraWall: CameraGridViewModel,
+        startsWithTimelineExpanded: Bool = true,
         makeTileViewModel: @escaping (Camera) -> PreviewTileViewModel,
         makeRecordingPlayerViewModel: @escaping RecordingPlayerView.ModelFactory,
         loadRecordingPreview: @escaping RecordingPlayerView.PreviewLoader,
@@ -98,6 +101,7 @@ public struct TimelineScreenView: View {
         self.onOpenExports = onOpenExports
         _viewModel = State(initialValue: viewModel)
         _cameraWall = State(initialValue: cameraWall)
+        _disclosure = State(initialValue: startsWithTimelineExpanded ? .expanded : .collapsed)
         self.makeTileViewModel = makeTileViewModel
         self.makeRecordingPlayerViewModel = makeRecordingPlayerViewModel
         self.loadRecordingPreview = loadRecordingPreview
@@ -156,14 +160,14 @@ public struct TimelineScreenView: View {
     }
 
     private var header: some View {
-        AuroraTabHeader("Cameras", isGlass: isHeaderGlass, onOpenSettings: onOpenSettings) {
+        AuroraTabHeader("Cameras", isGlass: isHeaderGlass, onOpenSettings: onOpenSettings, accessory: {
             if case .ready = viewModel.state {
                 HStack(spacing: 8) {
                     if !viewModel.showsLivePreviews { TimelineDayLabel(clock: viewModel.clock) }
                     CameraPreviewMenu(selection: cameraWall.previewMode, select: cameraWall.selectPreviewMode)
                 }
             }
-        }
+        })
     }
 
     private var isCameraWallActive: Bool {
@@ -204,25 +208,45 @@ public struct TimelineScreenView: View {
     private func ready(cameras: [Camera], timeline: DayTimeline) -> some View {
         // iPhone landscape is wide but short: a bottom scrubber would eat the scarce height, so put
         // the grid and a vertical scrubber side by side. Everywhere else keeps the bottom card.
-        if isCompactHeight {
-            sideBySide(cameras: cameras, timeline: timeline)
-        } else {
-            bottomCard(cameras: cameras, timeline: timeline)
+        Group {
+            if isCompactHeight {
+                sideBySide(cameras: cameras, timeline: timeline)
+            } else {
+                bottomCard(cameras: cameras, timeline: timeline)
+            }
         }
+        .modifier(TimelineDisclosureMotion(disclosure: disclosure, translation: disclosureDrag))
     }
 
     private func bottomCard(cameras: [Camera], timeline: DayTimeline) -> some View {
-        ZStack(alignment: .bottom) {
-            grid(cameras: cameras, bottomInset: cardHeight)
-            // Float the glass card over the grid so tiles scroll behind it (the glass refracts them).
-            // macOS reports regular width too, so it takes `.row` alongside iPad.
-            ScrollableTimelineView(
-                arrangement: isCompactWidth ? .stack : .row,
-                span: viewModel.span, timeline: timeline, clock: viewModel.clock, transport: viewModel.transport
-            ) { time in
-                viewModel.scrub(to: time)
+        let visibleHeight: CGFloat? = if let cardHeight {
+            disclosure.visibleControlsExtent(fullExtent: cardHeight, translation: disclosureDrag, edge: .bottom)
+        } else {
+            disclosure == .collapsed ? 0 : nil
+        }
+        return ZStack(alignment: .bottom) {
+            grid(cameras: cameras, bottomInset: TimelineDisclosureHandle.size + (visibleHeight ?? 180))
+            VStack(spacing: 0) {
+                TimelineDisclosureHandle(
+                    edge: .bottom, controlsExtent: cardHeight ?? 0, identifier: "camera-wall-timeline-disclosure",
+                    disclosure: $disclosure, drag: $disclosureDrag
+                )
+                ScrollableTimelineView(
+                    arrangement: isCompactWidth ? .stack : .row,
+                    span: viewModel.span, timeline: timeline, clock: viewModel.clock, transport: viewModel.transport
+                ) { time in
+                    viewModel.scrub(to: time)
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { cardHeight = $0 }
+                .frame(height: visibleHeight, alignment: .top)
+                .clipped()
+                .contentShape(.rect)
+                .allowsHitTesting(disclosure == .expanded)
+                .accessibilityHidden(disclosure == .collapsed)
             }
-            .onGeometryChange(for: CGFloat.self) { proxy in proxy.size.height } action: { cardHeight = $0 }
+            .frame(maxWidth: .infinity)
+            .auroraSheet(edge: .bottom, showsGrabber: false)
         }
     }
 
@@ -232,16 +256,23 @@ public struct TimelineScreenView: View {
         GeometryReader { geo in
             let cardWidth: CGFloat = 160
             let gap: CGFloat = 12
-            let columnWidth = max(0, geo.size.width - cardWidth - gap)
-            HStack(spacing: gap) {
-                // A single-column scroll, not a grid: each tile fills the column's 16:9 height, so one
-                // camera dominates the landscape height and the next peeks below it. No hero: the
-                // single column already gives one camera the height.
-                VStack(alignment: .leading, spacing: 8) {
+            let visibleWidth = disclosure.visibleControlsExtent(fullExtent: cardWidth, translation: disclosureDrag, edge: .trailing)
+            let columnWidth = max(0, geo.size.width - TimelineDisclosureHandle.size - visibleWidth - gap)
+            VStack(spacing: 8) {
+                HStack(alignment: .top, spacing: 8) {
                     wallInformation(leadingPadding: 0)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    CameraPreviewMenu(selection: cameraWall.previewMode, select: cameraWall.selectPreviewMode)
+                    AuroraSettingsButton(action: onOpenSettings)
+                }
+                .padding(.trailing, 12)
+
+                HStack(spacing: gap) {
                     if cameras.isEmpty {
                         ContentUnavailableView("No cameras in this group", systemImage: "video.slash")
+                            .frame(width: columnWidth)
                     } else {
+                        // One camera fills the landscape column, with the next just below it.
                         ScrollView {
                             LazyVStack(spacing: 12) {
                                 ForEach(cameras) { camera in
@@ -250,27 +281,30 @@ public struct TimelineScreenView: View {
                                 }
                             }
                         }
+                        .frame(width: columnWidth)
                     }
-                }
-                .frame(width: columnWidth)
 
-                // The slim scrubber card takes a fixed strip of width and the full height, flush to
-                // the trailing edge, under the gear the hidden header would otherwise carry.
-                VStack(alignment: .trailing, spacing: 8) {
-                    // The card bleeds off the trailing edge; the chip doesn't, so it keeps an inset.
-                    HStack(spacing: 8) {
-                        CameraPreviewMenu(selection: cameraWall.previewMode, select: cameraWall.selectPreviewMode)
-                        AuroraSettingsButton(action: onOpenSettings)
+                    HStack(spacing: 0) {
+                        TimelineDisclosureHandle(
+                            edge: .trailing, controlsExtent: cardWidth, identifier: "camera-wall-timeline-disclosure",
+                            disclosure: $disclosure, drag: $disclosureDrag
+                        )
+                        ScrollableTimelineView(
+                            arrangement: .rail,
+                            span: viewModel.span, timeline: timeline, clock: viewModel.clock, transport: viewModel.transport
+                        ) { time in
+                            viewModel.scrub(to: time)
+                        }
+                        .frame(width: cardWidth)
+                        .frame(width: visibleWidth, alignment: .leading)
+                        .clipped()
+                        .contentShape(.rect)
+                        .allowsHitTesting(disclosure == .expanded)
+                        .accessibilityHidden(disclosure == .collapsed)
                     }
-                    .padding(.trailing, 12)
-                    ScrollableTimelineView(
-                        arrangement: .rail,
-                        span: viewModel.span, timeline: timeline, clock: viewModel.clock, transport: viewModel.transport
-                    ) { time in
-                        viewModel.scrub(to: time)
-                    }
+                    .frame(maxHeight: .infinity)
+                    .auroraSheet(edge: .trailing, showsGrabber: false)
                 }
-                .frame(width: cardWidth, height: geo.size.height)
             }
         }
         .padding(.leading, 12)

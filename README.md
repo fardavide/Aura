@@ -43,6 +43,14 @@ CI builds both platforms and runs the tests on every push/PR to `main`.
 
 ## Changelog
 
+### 1.0.1 — 2026-12-10
+
+- **Cameras opens at Live.** The preview selector is back beside Settings, and camera tiles show
+  their current preview mode as soon as the wall loads.
+- **The camera wall stays silent.** Audio remains available when you open a camera.
+- **Drag timeline controls out of the way.** The wall and camera detail handles follow your drag
+  and can also be clicked or tapped.
+
 ### 1.0.0 — 2026-12-10
 
 - **Cameras and Timeline are together.** Open to your camera wall, choose how previews update,

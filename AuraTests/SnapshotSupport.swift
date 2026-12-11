@@ -126,6 +126,8 @@ func timelineScreen(
     timeline: Result<DayTimeline, TimelineError>,
     playing: Bool = false,
     historical: Bool = false,
+    timelineExpanded: Bool = true,
+    cameraWall: CameraGridViewModel? = nil,
     previews: FakeCameraPreviewProvider = FakeCameraPreviewProvider(),
     imageLoader: FakePreviewImageLoader = FakePreviewImageLoader()
 ) async -> some View {
@@ -147,7 +149,7 @@ func timelineScreen(
         viewModel.scrub(to: snapshotNow.addingTimeInterval(-2))
     }
 
-    let wall = await cameraWallFixture(cameras: cameras)
+    let wall = if let cameraWall { cameraWall } else { await cameraWallFixture(cameras: cameras) }
 
     let previews = GetCameraPreviews(provider: previews)
     let recordings = GetCameraRecordings(repository: FakeCameraRecordingsRepository(.success([])))
@@ -172,6 +174,7 @@ func timelineScreen(
     return TimelineScreenView(
         viewModel: viewModel,
         cameraWall: wall,
+        startsWithTimelineExpanded: timelineExpanded,
         makeTileViewModel: {
             tiles[$0.name] ?? PreviewTileViewModel(
                 camera: $0,

@@ -89,7 +89,11 @@ public final class TimelineScreenViewModel {
     public func load() async {
         state = .loading
         await observeDynamicOrder()
+        let followsLiveEdge = showsLivePreviews
         span = TimeRange(start: span.start, end: now())
+        if followsLiveEdge {
+            clock.scrub(to: span.end)
+        }
         overlaysLoadedBack = span.end
 
         let cameras: [Camera]
@@ -150,8 +154,8 @@ public final class TimelineScreenViewModel {
     private var refreshTask: Task<Void, Never>?
 
     /// How far the playhead may sit behind the live edge and still count as "parked at it" for the
-    /// post-refresh follow. Sub-second drift only (load sets the span end moments after the clock):
-    /// anything the user deliberately positioned — even seconds back — must stay put, so this is
+    /// post-refresh follow. Sub-second drift only: anything the user deliberately positioned —
+    /// even seconds back — must stay put, so this is
     /// far tighter than the auto-refresh gate's `liveEdgeWindow`.
     private static let playheadFollowTolerance: TimeInterval = 1
 

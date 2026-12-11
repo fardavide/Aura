@@ -26,6 +26,23 @@ struct PreviewTilePlaybackTests {
         #expect(isRecording(scenario.sut.display))
     }
 
+    @Test func `given a recording with audio when wall playback begins then the tile player starts muted`() async throws {
+        // given
+        let scenario = Scenario(segments: fullHour(from: 3600))
+        let fixture = try #require(Bundle.module.url(forResource: "recording", withExtension: "mp4", subdirectory: "Fixtures"))
+        scenario.recordings.source = CameraStreamSource(url: fixture, headers: [:])
+
+        // when
+        await scenario.sut.beginPlayback(at: at(3600), speed: .oneX)
+
+        // then
+        guard case let .recording(player) = scenario.sut.display else {
+            Issue.record("Expected the wall tile to play the recording")
+            return
+        }
+        #expect(player.isMuted)
+    }
+
     @Test func `given a mid-hour instant when playback begins then the hour containing it is fetched`() async {
         // given
         let scenario = Scenario(segments: fullHour(from: 3600))

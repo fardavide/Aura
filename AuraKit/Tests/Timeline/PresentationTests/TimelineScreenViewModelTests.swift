@@ -15,6 +15,19 @@ import TimelineDomain
 
 @MainActor
 struct TimelinePreviewRoutingTests {
+    @Test func `given the first load is delayed when the wall opens then it displays live previews`() async {
+        // given
+        var current = now
+        let scenario = Scenario(cameras: [driveway], timeline: emptyTimeline, now: current)
+        current = now.addingTimeInterval(5)
+
+        // when
+        await scenario.sut.load()
+
+        // then
+        #expect(scenario.sut.showsLivePreviews)
+    }
+
     @Test func `given a live wall when scrubbing into recent history and back then previews follow the settled playhead`() async {
         // given
         let scenario = Scenario(cameras: [driveway], timeline: emptyTimeline, now: now)
@@ -390,7 +403,12 @@ private struct Scenario {
     let settings: FakeSettingsRepository
     let sut: TimelineScreenViewModel
 
-    init(cameras: [Camera], timeline: DayTimeline, now: Date, usesDynamicOrder: Bool = true) {
+    init(
+        cameras: [Camera],
+        timeline: DayTimeline,
+        now: @autoclosure @escaping @MainActor () -> Date,
+        usesDynamicOrder: Bool = true
+    ) {
         let settings = FakeSettingsRepository()
         settings.savedDynamicCameraOrder = usesDynamicOrder
         self.settings = settings
@@ -401,7 +419,7 @@ private struct Scenario {
             ),
             observeDynamicCameraOrder: ObserveDynamicCameraOrder(repository: settings),
             getDayTimeline: GetDayTimeline(repository: FakeCameraDayTimelineRepository(.success(timeline))),
-            now: { now },
+            now: now,
             days: 7
         )
     }
