@@ -43,6 +43,11 @@ CI builds both platforms and runs the tests on every push/PR to `main`.
 
 ## Changelog
 
+### 1.0.2 — 2026-12-11
+
+- **Remote feature availability.** Aura can read availability switches from its website for
+  features already included in the app.
+
 ### 1.0.1 — 2026-12-10
 
 - **Cameras opens at Live.** The preview selector is back beside Settings, and camera tiles show

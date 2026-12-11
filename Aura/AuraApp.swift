@@ -3,8 +3,11 @@ import SwiftUI
 import AVFoundation
 #endif
 
+import FeatureFlagsPresentation
+
 @main
 struct AuraApp: App {
+    @Environment(\.scenePhase) private var scenePhase
     @State private var composition = AppComposition()
 
     init() {
@@ -17,6 +20,9 @@ struct AuraApp: App {
     var body: some Scene {
         WindowGroup {
             RootView(composition: composition)
+        }
+        .onChange(of: scenePhase, initial: true) { _, phase in
+            composition.featureFlags.setActive(phase == .active)
         }
     }
 }

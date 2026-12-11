@@ -19,6 +19,10 @@ public struct UrlSessionHttpClient: HttpClient {
         session = URLSession(configuration: configuration)
     }
 
+    public init(session: URLSession) {
+        self.session = session
+    }
+
     public func data(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         let (data, response) = try await session.data(for: request)
         guard let http = response as? HTTPURLResponse else {
