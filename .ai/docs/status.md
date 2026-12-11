@@ -41,6 +41,8 @@ confirmed that entering 1984 restored playback after updating to 0.8.0.
 - **Cameras 1.0.4.** Live clocks advance on the wall and in camera detail. A scrub from playing
   Live carries playback into recordings, and tiles avoid duplicate startup requests. The shared
   sheet fade stays continuous at full expansion, and live detail video zooms past the resting card.
+  Detail hands off to the live stream when recordings catch up and can show the newest recording
+  when the camera has no live stream.
 - **Cameras 1.0.3.** Play and pause work at Live without changing to recordings. The bottom
   grip takes less space and retracting controls fade into the glass in both timeline panels.
 - **Website feature flags.** The app reads global on/off values from the personal website while

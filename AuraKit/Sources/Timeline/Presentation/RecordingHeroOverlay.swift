@@ -22,6 +22,7 @@ struct RecordingHeroOverlay: View {
         case .footage: chrome
         case .loading: loading
         case .noFootage: noFootage
+        case .liveUnavailable: liveUnavailable
         case .failed:
             if let retryLive {
                 LivePlaybackFailureView(retry: retryLive)
@@ -93,6 +94,22 @@ struct RecordingHeroOverlay: View {
                 .auroraText(.bodyEmphasis)
                 .foregroundStyle(.auroraTextSecondary)
         }
+    }
+
+    private var liveUnavailable: some View {
+        VStack(spacing: 6) {
+            Image(systemName: "video.slash")
+                .font(.system(size: 26))
+                .foregroundStyle(.auroraTextTertiary)
+            Text("Live view unavailable")
+                .auroraText(.bodyEmphasis)
+                .foregroundStyle(.auroraTextPrimary)
+            Text("No live stream or recent recording is available.")
+                .auroraText(.body)
+                .foregroundStyle(.auroraTextSecondary)
+        }
+        .multilineTextAlignment(.center)
+        .padding(.horizontal, 24)
     }
 
     /// The stack the live camera screen draws for "No live stream", so both player screens fail

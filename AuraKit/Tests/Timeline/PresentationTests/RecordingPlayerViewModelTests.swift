@@ -117,6 +117,39 @@ struct RecordingPlayerViewModelTests {
         #expect(sut.hasFootage)
     }
 
+    @Test func `given no live source when opening at live then it shows the latest recording`() async {
+        // given
+        let sut = makeViewModel(segments: footage(from: 7200, to: 7250), startingAt: now)
+
+        // when
+        await sut.loadIfNeeded()
+
+        // then
+        #expect(sut.state.isLive)
+        #expect(sut.state.slot == .footage)
+        #expect(sut.instant == at(7249.5))
+    }
+
+    @Test func `given no live source or recording when opening at live then it reports the live view is unavailable`() async {
+        let sut = makeViewModel(segments: [], startingAt: now)
+
+        await sut.loadIfNeeded()
+
+        #expect(sut.state.isLive)
+        #expect(sut.state.slot == .liveUnavailable)
+    }
+
+    @Test func `given live had no recording when a recording arrives then tapping Live can recover the picture`() async {
+        let repository = FakeCameraRecordingsRepository(.success([]))
+        let sut = makeViewModel(repository: repository, startingAt: now)
+        await sut.loadIfNeeded()
+        repository.result = .success(footage(from: 7200, to: 7250))
+
+        await sut.goLive()
+
+        #expect(sut.state.slot == .footage)
+    }
+
     @Test func `given a paused playhead near live when switching cameras then the same moment opens paused`() async {
         // given
         let playhead = at(7299.75)
@@ -1104,6 +1137,29 @@ struct RecordingPlayerViewModelTests {
         #expect(sut.instant == at(9000))
         #expect(repository.fetchCount == 2)
         #expect(sut.state.isLive)
+    }
+
+    @Test func `given a live source when the newest recording runs out then playback switches to the live stream`() async throws {
+        // given
+        let clock = Clock(at(9005))
+        let source = CameraStreamSource(url: URL(fileURLWithPath: "/unused-live-stream.m3u8"), headers: [:])
+        let sut = makeViewModel(segments: footage(from: 7200, to: 9005), startingAt: at(9000), clock: clock, liveSource: source)
+        await sut.loadIfNeeded()
+        guard case let .ready(player) = sut.display else {
+            Issue.record("Expected the newest recording before reaching the live edge")
+            return
+        }
+        try #require(sut.isPlaying)
+
+        // when
+        clock.instant = at(9012)
+        sut.playbackTimeChanged(to: 1805, from: player)
+        await sut.advanceToNextWindow()
+
+        // then
+        #expect(sut.state.isLive)
+        #expect(isLive(sut.display))
+        #expect(sut.state.slot != .noFootage)
     }
 
     @Test func `given new footage when the live hour plays out then playback continues into it`() async {

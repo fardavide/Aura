@@ -124,7 +124,9 @@ public final class RecordingPlayerViewModel {
         }
         switch display {
         case .loading: return .loading
-        case .ready: return hasFootage ? .footage : .noFootage
+        case .ready:
+            if hasFootage { return .footage }
+            return followsLiveEdge ? .liveUnavailable : .noFootage
         case .live:
             guard let livePlayback else { return .loading }
             switch livePlayback.state {
@@ -132,7 +134,7 @@ public final class RecordingPlayerViewModel {
             case .playing, .paused: return .footage
             case .failed: return .failed
             }
-        case .noFootage: return .noFootage
+        case .noFootage: return followsLiveEdge ? .liveUnavailable : .noFootage
         case .failed: return .failed
         }
     }
@@ -361,7 +363,9 @@ public final class RecordingPlayerViewModel {
         }
         async let overlays = loadOverlays(in: span)
         async let preview: Void = scrubPreview.prepare(range: span, at: instant)
-        await load(window: window, seeking: target)
+        if await load(window: window, seeking: target) {
+            settleOnNewestRecording()
+        }
         _ = await overlays
         _ = await preview
     }
@@ -527,15 +531,13 @@ public final class RecordingPlayerViewModel {
             showLive(liveSource)
             return
         }
-        if case .live = display {
-            await load(window: RecordingWindow.containing(clamped, mode: speed.recordingMode), seeking: .instant(clamped))
-            return
+        defer { settleOnNewestRecording() }
+        let needsReload = switch display {
+        case .live, .loading: true
+        case .noFootage, .failed: followsLiveEdge
+        case .ready: false
         }
-        if case .loading = display {
-            await load(window: RecordingWindow.containing(clamped, mode: speed.recordingMode), seeking: .instant(clamped))
-            return
-        }
-        guard window.contains(clamped) else {
+        if needsReload || !window.contains(clamped) {
             await load(window: RecordingWindow.containing(clamped, mode: speed.recordingMode), seeking: .instant(clamped))
             return
         }
@@ -589,6 +591,7 @@ public final class RecordingPlayerViewModel {
         await seek(to: instant)
         guard generation == scrubGeneration else { return }
         isScrubbing = false
+        settleOnNewestRecording()
         guard resumePlaybackOnSettle else { return }
         resumePlaybackOnSettle = false
         if isPlayable { setPlaying(true) }
@@ -613,30 +616,40 @@ public final class RecordingPlayerViewModel {
 
     public func goLive() async {
         await seek(to: span.end)
+    }
+
+    private func settleOnNewestRecording() {
         // The wall clock runs ahead of the newest recorded frame — segments land seconds late —
         // so the edge itself usually has no footage. Park a hair inside the newest clip instead,
-        // where the readout, the footage check and the shown frame all agree. Only over a loaded
-        // window: after a failed live-hour fetch the timeline is still the old hour's, and
-        // settling against it would teleport the readout to stale footage.
-        guard case .ready = display, !hasFootage, timeline.playableDuration > Self.liveSettleBackoff else { return }
-        let playerTime = timeline.playableDuration - Self.liveSettleBackoff
+        // where the readout, the footage check and the shown frame agree.
+        guard followsLiveEdge, !isScrubbing, case .ready = display, !hasFootage, timeline.playableDuration > 0 else { return }
+        let playerTime = max(0, timeline.playableDuration - Self.liveSettleBackoff)
         apply(instant: timeline.instant(atPlayerTime: playerTime))
         movePlayer(toPlayerTime: playerTime, exact: true)
     }
 
     /// The stream played out. Continues into the next hour when there is one. Otherwise playback
     /// has caught up with the newest recorded footage — and the in-progress hour keeps growing
-    /// behind the loaded copy, so it is refetched once: new footage carries playback on; none
-    /// means the true live edge, and playback stops there until more is recorded.
+    /// behind the loaded copy, so it is refetched once. When there is nothing new to play, hand
+    /// off to the live stream if available, or hold the last recorded frame.
     func advanceToNextWindow() async {
         if await loadFollowingWindow() { return }
         let playableBeforeRefetch = timeline.playableDuration
         // A user action taken while the refetch was in flight is newer intent — a superseded or
         // failed refetch must neither re-mark the playhead live nor pause what they resumed.
-        guard await load(window: window, seeking: .instant(instant)) else { return }
+        guard await load(window: window, seeking: .instant(instant), stopWhenEmpty: liveSource == nil) else { return }
+        guard timeline.playableDuration <= playableBeforeRefetch else {
+            followsLiveEdge = liveSource == nil
+            return
+        }
         followsLiveEdge = true
-        if timeline.playableDuration <= playableBeforeRefetch {
+        if let liveSource, isPlaying, exportSelection == nil {
+            instant = span.end
+            speed = .oneX
+            showLive(liveSource)
+        } else {
             setPlaying(false)
+            settleOnNewestRecording()
         }
     }
 
@@ -649,8 +662,7 @@ public final class RecordingPlayerViewModel {
         }
         // The exhausted item's end is outside its footage. Keep its last frame until the
         // following window lands instead of presenting that loading interval as a gap.
-        if speed.recordingMode == .fastForward, playerTime >= timeline.playableDuration,
-           !isPlayingSelection { return }
+        if playerTime >= timeline.playableDuration, !isPlayingSelection { return }
         apply(instant: timeline.instant(atPlayerTime: playerTime))
     }
 

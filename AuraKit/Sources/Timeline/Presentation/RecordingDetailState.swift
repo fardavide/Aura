@@ -102,6 +102,7 @@ public enum RecordingSlot: Equatable, Sendable {
     /// Nothing recorded under the playhead — a gap, an hour holding no footage, or the live edge
     /// before the newest segment has landed.
     case noFootage
+    case liveUnavailable
     case failed
 }
 
