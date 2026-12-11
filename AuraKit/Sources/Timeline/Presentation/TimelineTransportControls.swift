@@ -50,7 +50,7 @@ struct TimelineTransportControls: View {
 
     private var playPauseButton: some View {
         Button { transport.togglePlayPause() } label: {
-            Image(systemName: transport.isPlaying ? "pause.fill" : "play.fill")
+            Image(systemName: transport.isWallPlaying ? "pause.fill" : "play.fill")
                 .font(.title3)
                 .foregroundStyle(.white)
                 .frame(width: playPauseDiameter, height: playPauseDiameter)
@@ -59,7 +59,8 @@ struct TimelineTransportControls: View {
                 .shadow(color: .auroraGradientPink.opacity(0.55), radius: 13, y: 6)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(transport.isPlaying ? "Pause" : "Play")
+        .accessibilityLabel(transport.isWallPlaying ? "Pause" : "Play")
+        .accessibilityIdentifier("camera-wall-play-pause")
     }
 
     /// Built the same **flat** way as the play button, at a fixed 40pt, so the mock's 40/48/40

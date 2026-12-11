@@ -138,6 +138,9 @@ public struct TimelineScreenView: View {
             }
         }
         .task { await cameraWall.load() }
+        .onChange(of: viewModel.transport.isLivePreviewPaused, initial: true) { _, isPaused in
+            cameraWall.isPreviewPaused = isPaused
+        }
         .task(id: isCameraWallActive) {
             guard isCameraWallActive else { return }
             await cameraWall.monitorWall()
@@ -163,7 +166,7 @@ public struct TimelineScreenView: View {
         AuroraTabHeader("Cameras", isGlass: isHeaderGlass, onOpenSettings: onOpenSettings, accessory: {
             if case .ready = viewModel.state {
                 HStack(spacing: 8) {
-                    if !viewModel.showsLivePreviews { TimelineDayLabel(clock: viewModel.clock) }
+                    if !viewModel.transport.showsLivePreviews { TimelineDayLabel(clock: viewModel.clock) }
                     CameraPreviewMenu(selection: cameraWall.previewMode, select: cameraWall.selectPreviewMode)
                 }
             }
@@ -322,7 +325,7 @@ public struct TimelineScreenView: View {
             // Hero + the rest in **one** container over **one** `ForEach`, so a hero flip is a
             // reorder — `Camera.id` keeps each tile's identity, and `ScrubbingPlayerView`/the
             // tile's `.task`s never re-run on the swap (see `HeroGridLayout`).
-            let ordered = viewModel.showsLivePreviews && !cameraWall.wallCameras.isEmpty
+            let ordered = viewModel.transport.showsLivePreviews && !cameraWall.wallCameras.isEmpty
                 ? cameraWall.wallCameras
                 : viewModel.heroOrderedCameras(cameras)
             ScrollView {
@@ -393,7 +396,7 @@ public struct TimelineScreenView: View {
         Button {
             openRecording(camera, at: viewModel.detailStartInstant)
         } label: {
-            if viewModel.showsLivePreviews {
+            if viewModel.transport.showsLivePreviews {
                 CameraWallTile(viewModel: cameraWall, camera: camera, isHero: style == .hero, isActive: isCameraWallActive)
                     .aspectRatio(16.0 / 9.0, contentMode: .fit)
             } else {

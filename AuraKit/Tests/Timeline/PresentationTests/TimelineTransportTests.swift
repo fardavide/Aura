@@ -101,7 +101,7 @@ struct TimelineTransportTests {
         #expect(!scenario.sut.isPlaying)
     }
 
-    @Test func `given the playhead parked at the live edge when playing then it steps back onto footage`() {
+    @Test func `given the wall is live when toggling playback then the playhead stays at live`() {
         // given
         let scenario = Scenario(instant: at(1000))
 
@@ -109,7 +109,22 @@ struct TimelineTransportTests {
         scenario.sut.togglePlayPause()
 
         // then
-        #expect(scenario.clock.instant == at(940))
+        #expect(scenario.clock.instant == at(1000))
+        #expect(!scenario.sut.isPlaying)
+        #expect(scenario.sut.showsLivePreviews)
+        #expect(!scenario.sut.isWallPlaying)
+    }
+
+    @Test func `given live previews are paused when toggling playback then the wall resumes at live`() {
+        let scenario = Scenario(instant: at(1000))
+        #expect(scenario.sut.isWallPlaying)
+        scenario.sut.togglePlayPause()
+
+        scenario.sut.togglePlayPause()
+
+        #expect(scenario.sut.isWallPlaying)
+        #expect(scenario.sut.showsLivePreviews)
+        #expect(scenario.clock.instant == at(1000))
     }
 
     @Test func `given the playhead in history when playing then it stays where it was left`() {

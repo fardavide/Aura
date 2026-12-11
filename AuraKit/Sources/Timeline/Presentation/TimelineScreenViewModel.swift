@@ -89,7 +89,7 @@ public final class TimelineScreenViewModel {
     public func load() async {
         state = .loading
         await observeDynamicOrder()
-        let followsLiveEdge = showsLivePreviews
+        let followsLiveEdge = transport.showsLivePreviews
         span = TimeRange(start: span.start, end: now())
         if followsLiveEdge {
             clock.scrub(to: span.end)
@@ -238,13 +238,8 @@ public final class TimelineScreenViewModel {
         clock.instant >= span.end.addingTimeInterval(-Self.liveEdgeWindow)
     }
 
-    var showsLivePreviews: Bool {
-        !clock.isScrubbing && !transport.isPlaying &&
-            span.end.timeIntervalSince(clock.instant) <= Self.playheadFollowTolerance
-    }
-
     var detailStartInstant: Date {
-        showsLivePreviews ? now() : clock.instant
+        transport.showsLivePreviews ? now() : clock.instant
     }
 
     public func scrub(to time: Date) {

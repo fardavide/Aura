@@ -143,6 +143,7 @@ func timelineScreen(
     )
     await viewModel.load()
     if playing {
+        viewModel.scrub(to: snapshotNow.addingTimeInterval(-60))
         viewModel.transport.select(.fourX)
         viewModel.transport.togglePlayPause()
     } else if historical {

@@ -25,14 +25,14 @@ struct TimelinePreviewRoutingTests {
         await scenario.sut.load()
 
         // then
-        #expect(scenario.sut.showsLivePreviews)
+        #expect(scenario.sut.transport.showsLivePreviews)
     }
 
     @Test func `given a live wall when scrubbing into recent history and back then previews follow the settled playhead`() async {
         // given
         let scenario = Scenario(cameras: [driveway], timeline: emptyTimeline, now: now)
         await scenario.sut.load()
-        #expect(scenario.sut.showsLivePreviews)
+        #expect(scenario.sut.transport.showsLivePreviews)
 
         // when
         scenario.sut.clock.beginScrub()
@@ -40,7 +40,7 @@ struct TimelinePreviewRoutingTests {
         scenario.sut.clock.endScrub()
 
         // then
-        #expect(!scenario.sut.showsLivePreviews)
+        #expect(!scenario.sut.transport.showsLivePreviews)
 
         // when
         scenario.sut.clock.beginScrub()
@@ -48,7 +48,7 @@ struct TimelinePreviewRoutingTests {
         scenario.sut.clock.endScrub()
 
         // then
-        #expect(scenario.sut.showsLivePreviews)
+        #expect(scenario.sut.transport.showsLivePreviews)
     }
 }
 
