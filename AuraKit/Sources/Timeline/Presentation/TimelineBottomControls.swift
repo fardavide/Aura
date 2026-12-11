@@ -12,14 +12,11 @@ struct TimelineBottomControls: ViewModifier {
             .frame(height: visibleHeight, alignment: .top)
             .mask(alignment: .top) {
                 GeometryReader { proxy in
-                    if visibleHeight == nil || fullHeight.map({ proxy.size.height >= $0 }) == true {
-                        Rectangle().padding(-Self.fadeHeight)
-                    } else {
-                        VStack(spacing: 0) {
-                            Rectangle()
-                            LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
-                                .frame(height: min(Self.fadeHeight, proxy.size.height))
-                        }
+                    let hiddenHeight = max(0, (fullHeight ?? proxy.size.height) - proxy.size.height)
+                    VStack(spacing: 0) {
+                        Rectangle()
+                        LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
+                            .frame(height: min(Self.fadeHeight, proxy.size.height, hiddenHeight))
                     }
                 }
             }

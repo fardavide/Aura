@@ -43,6 +43,11 @@ CI builds both platforms and runs the tests on every push/PR to `main`.
 
 ## Changelog
 
+### 1.0.4 — 2026-12-11
+
+- **Cameras playback.** Live clocks keep ticking, and the wall carries playback into recordings when you scrub back.
+- **Timeline controls and zoom.** The bottom sheets fade smoothly as they expand, and live video in camera detail can grow past its frame when zoomed.
+
 ### 1.0.3 — 2026-12-11
 
 - **Pause the camera wall at Live.** Play resumes the live previews without jumping into recordings.

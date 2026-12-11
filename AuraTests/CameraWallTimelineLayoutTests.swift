@@ -29,7 +29,7 @@ struct CameraWallTimelineLayoutTests {
 
     @Test func `given partially retracted controls in the cameras tab then their lower edge fades`() async throws {
         // given
-        let scenario = PartialDisclosureScenario()
+        let scenario = PartialDisclosureScenario(visibleHeight: 80)
         try await withCamerasTab(scenario.controls) { window in
             // when
             let deadline = Date(timeIntervalSinceNow: 1)
@@ -47,6 +47,45 @@ struct CameraWallTimelineLayoutTests {
             #expect(body < 20)
             #expect((40...220).contains(midway))
             #expect(edge > 180)
+        }
+    }
+
+    @Test func `given a drag one point short of full expansion then the controls are already opaque near the lower edge`() async throws {
+        // given
+        let scenario = PartialDisclosureScenario(visibleHeight: 139)
+        try await withCamerasTab(scenario.controls) { window in
+            // when
+            let deadline = Date(timeIntervalSinceNow: 1)
+            while scenario.frame == nil, Date.now < deadline {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            let frame = try #require(scenario.frame)
+            let image = try screenImage(in: window)
+
+            // then
+            // At full height this point is solid magenta. A one-point change in height should
+            // not change the opacity of controls three points above the mask edge.
+            let nearBottom = try green(at: CGPoint(x: frame.midX, y: frame.maxY - 3), in: image)
+            #expect(nearBottom < 40)
+        }
+    }
+
+    @Test func `given detail video has grown past its card then the mask reveals the live surface outside the card`() async throws {
+        let surface = Color(red: 1, green: 0, blue: 1)
+            .frame(width: 200, height: 200)
+            .mask(alignment: .top) {
+                RecordingDetailZoomMask(
+                    showsLiveSurface: true, cornerRadius: 0, restingSize: CGSize(width: 120, height: 70), topInset: 30
+                )
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(.white)
+
+        try await withCamerasTab(surface) { window in
+            let image = try screenImage(in: window)
+            let center = CGPoint(x: window.bounds.midX, y: window.bounds.midY)
+            let outsideRestingCard = CGPoint(x: center.x, y: center.y + 55)
+            #expect(try green(at: outsideRestingCard, in: image) < 40)
         }
     }
 
@@ -135,13 +174,18 @@ struct CameraWallTimelineLayoutTests {
 
     @MainActor
     private final class PartialDisclosureScenario {
+        let visibleHeight: CGFloat
         private(set) var frame: CGRect?
+
+        init(visibleHeight: CGFloat) {
+            self.visibleHeight = visibleHeight
+        }
 
         var controls: some View {
             let fullHeight: CGFloat = 140
             return Color(red: 1, green: 0, blue: 1)
                 .frame(width: 80, height: fullHeight)
-                .modifier(TimelineBottomControls(visibleHeight: 80, disclosure: .expanded, fullHeight: fullHeight))
+                .modifier(TimelineBottomControls(visibleHeight: visibleHeight, disclosure: .expanded, fullHeight: fullHeight))
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { self.frame = $0 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
                 .background(.white)
