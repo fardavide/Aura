@@ -1381,6 +1381,28 @@ struct RecordingPlayerViewModelTests {
         #expect(sut.state.isLive)
     }
 
+    @Test func `given an empty new hour and no live source when scrubbing to Live then the previous hour supplies the picture`() async throws {
+        // given
+        let clock = Clock(at(7202))
+        let previousHour = TimeRange(start: at(3600), end: at(7200))
+        let recentFootage = footage(from: 3600, to: 7198)
+        let repository = FakeCameraRecordingsRepository(.success([]))
+        repository.segmentsForWindow = { .success($0 == previousHour ? recentFootage : []) }
+        let sut = makeViewModel(repository: repository, startingAt: at(5000), clock: clock)
+        await sut.loadIfNeeded()
+        try #require(!sut.state.isLive)
+
+        // when
+        sut.beginScrub()
+        sut.scrub(to: sut.span.end)
+        await sut.endScrub()
+
+        // then
+        #expect(sut.state.isLive)
+        #expect(sut.state.slot == .footage)
+        #expect(sut.instant == at(7197.5))
+    }
+
     // MARK: - The video slot
 
     @Test(arguments: [true, false])

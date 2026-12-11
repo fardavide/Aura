@@ -586,7 +586,11 @@ public final class RecordingPlayerViewModel {
     /// resume intent survives to the settle that is actually last.
     public func endScrub() async {
         let generation = scrubGeneration
-        await seek(to: instant)
+        if followsLiveEdge {
+            await goLive()
+        } else {
+            await seek(to: instant)
+        }
         guard generation == scrubGeneration else { return }
         isScrubbing = false
         settleOnNewestRecording()
@@ -632,7 +636,8 @@ public final class RecordingPlayerViewModel {
         // The wall clock runs ahead of the newest recorded frame — segments land seconds late —
         // so the edge itself usually has no footage. Park a hair inside the newest clip instead,
         // where the readout, the footage check and the shown frame agree.
-        guard followsLiveEdge, !isScrubbing, case .ready = display, !hasFootage, timeline.playableDuration > 0 else { return }
+        guard followsLiveEdge, !isScrubbing, case .ready = display,
+              !timeline.hasFootage(at: instant), timeline.playableDuration > 0 else { return }
         apply(instant: timeline.instant(atPlayerTime: newestRecordedPlayerTime))
         movePlayer(toPlayerTime: newestRecordedPlayerTime, exact: true)
     }
