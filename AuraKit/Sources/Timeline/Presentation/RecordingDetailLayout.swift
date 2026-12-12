@@ -296,8 +296,8 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
     /// identically, sits behind it blurred and canvas-filling; the real, sharp, gesture-driving
     /// `ZoomableContainer` sits in front, masked down to just the card's own rect at `alignment`,
     /// so the sharp copy is all that shows there and the blurred mirror only shows through where
-    /// the picture has grown beyond it. Live uses the full canvas for the sharp layer, so its
-    /// single native video surface can grow while staying attached to Picture in Picture.
+    /// the picture has grown beyond it. Live applies the blur over the spill from one native
+    /// surface, so its Picture in Picture layer stays attached throughout the zoom.
     private func growableSlot(boxSize: CGSize, alignment: Alignment, topInset: CGFloat = 0) -> some View {
         let chrome = AuroraZoomChrome(scale: zoomTransform.scale)
         return ZStack(alignment: alignment) {
@@ -334,6 +334,11 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
                     topInset: topInset
                 )
             }
+            .modifier(RecordingDetailLiveZoomBlur(
+                restingSize: boxSize, alignment: alignment, topInset: topInset,
+                cornerRadius: Self.videoCornerRadius * chrome.borderOpacity,
+                transform: zoomTransform, isLive: livePlayback != nil
+            ))
         }
         .opacity(pictureOpacity)
         .allowsHitTesting(state.slot == .footage)
@@ -462,5 +467,46 @@ struct RecordingDetailZoomMask: View {
                 .frame(width: restingSize.width, height: restingSize.height)
                 .offset(y: topInset)
         }
+    }
+}
+
+struct RecordingDetailLiveZoomBlur: ViewModifier {
+    let restingSize: CGSize
+    let alignment: Alignment
+    let topInset: CGFloat
+    let cornerRadius: CGFloat
+    let transform: ZoomTransform
+    var isLive: Bool = true
+
+    func body(content: Content) -> some View {
+        let intensity = AuroraZoomChrome(scale: transform.scale).blurIntensity
+        content
+            .overlay {
+                if isLive, intensity > 0 {
+                    GeometryReader { proxy in
+                        let centerY = alignment == .top ? restingSize.height / 2 : proxy.size.height / 2
+                        RoundedRectangle(cornerRadius: cornerRadius * transform.scale, style: .continuous)
+                            .fill(.ultraThinMaterial)
+                            .frame(width: restingSize.width * transform.scale, height: restingSize.height * transform.scale)
+                            .position(
+                                x: proxy.size.width / 2 + transform.offset.width,
+                                y: centerY + topInset + transform.offset.height
+                            )
+                    }
+                    .mask {
+                        Rectangle()
+                            .overlay(alignment: alignment) {
+                                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                                    .frame(width: restingSize.width, height: restingSize.height)
+                                    .offset(y: topInset)
+                                    .blendMode(.destinationOut)
+                            }
+                            .compositingGroup()
+                    }
+                    .opacity(intensity)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+                }
+            }
     }
 }
