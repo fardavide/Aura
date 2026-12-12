@@ -9,6 +9,8 @@ public struct RecordingDetailState: Equatable, Sendable {
     public let cameraName: String
     /// The wall-clock instant under the playhead.
     public let instant: Date
+    /// The time labels show the live clock while the track stays on its available footage.
+    public let readoutInstant: Date
     /// The history the track scrolls over: `[start, now]`.
     public let span: TimeRange
     /// This camera's markers, motion and gaps over `span`.
@@ -37,6 +39,7 @@ public struct RecordingDetailState: Equatable, Sendable {
     public init(
         cameraName: String,
         instant: Date,
+        readoutInstant: Date,
         span: TimeRange,
         dayTimeline: DayTimeline,
         zoom: TimelineZoom,
@@ -51,6 +54,7 @@ public struct RecordingDetailState: Equatable, Sendable {
     ) {
         self.cameraName = cameraName
         self.instant = instant
+        self.readoutInstant = readoutInstant
         self.span = span
         self.dayTimeline = dayTimeline
         self.zoom = zoom
@@ -95,9 +99,11 @@ public enum RecordingSlot: Equatable, Sendable {
     case loading
     /// A picture is up: the recording, the live stream, or the low-resolution material a drag shows.
     case footage
-    /// Nothing recorded under the playhead — a gap, an hour holding no footage, or the live edge
-    /// before the newest segment has landed.
+    /// A recording gap at the selected historical instant.
     case noFootage
+    /// Neither live video nor recent recorded footage is available.
+    case liveUnavailable
+    case liveStreamFailed
     case failed
 }
 

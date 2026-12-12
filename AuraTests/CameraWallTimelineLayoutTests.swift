@@ -3,6 +3,7 @@ import SwiftUI
 import Testing
 import UIKit
 
+import TimelineDomain
 @testable import TimelinePresentation
 
 @Suite(.serialized)
@@ -13,11 +14,13 @@ struct CameraWallTimelineLayoutTests {
         let view = await timelineScreen(cameras: .success(snapshotCameras()), timeline: .success(quietTimelineFixture()))
         try await withCamerasTab(view) { window in
             // when
+            // Only the transport circle has a wide band of saturated gradient in this area.
+            let bottom = window.bounds.insetBy(dx: 20, dy: 0).divided(atDistance: window.bounds.height / 3, from: .maxYEdge).slice
             let deadline = Date(timeIntervalSinceNow: 1)
-            var visibleHeight = try visiblePlayButtonHeight(in: window)
+            var visibleHeight = try visibleGradientHeight(in: window, within: bottom)
             while visibleHeight < 40, Date.now < deadline {
                 try await Task.sleep(for: .milliseconds(20))
-                visibleHeight = try visiblePlayButtonHeight(in: window)
+                visibleHeight = try visibleGradientHeight(in: window, within: bottom)
             }
 
             // then
@@ -29,7 +32,7 @@ struct CameraWallTimelineLayoutTests {
 
     @Test func `given partially retracted controls in the cameras tab then their lower edge fades`() async throws {
         // given
-        let scenario = PartialDisclosureScenario()
+        let scenario = PartialDisclosureScenario(visibleHeight: 80)
         try await withCamerasTab(scenario.controls) { window in
             // when
             let deadline = Date(timeIntervalSinceNow: 1)
@@ -47,6 +50,102 @@ struct CameraWallTimelineLayoutTests {
             #expect(body < 20)
             #expect((40...220).contains(midway))
             #expect(edge > 180)
+        }
+    }
+
+    @Test func `given a drag one point short of full expansion then the controls are already opaque near the lower edge`() async throws {
+        // given
+        let scenario = PartialDisclosureScenario(visibleHeight: 139)
+        try await withCamerasTab(scenario.controls) { window in
+            // when
+            let deadline = Date(timeIntervalSinceNow: 1)
+            while scenario.frame == nil, Date.now < deadline {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            let frame = try #require(scenario.frame)
+            let image = try screenImage(in: window)
+
+            // then
+            // At full height this point is solid magenta. A one-point change in height should
+            // not change the opacity of controls three points above the mask edge.
+            let nearBottom = try green(at: CGPoint(x: frame.midX, y: frame.maxY - 3), in: image)
+            #expect(nearBottom < 40)
+        }
+    }
+
+    @Test func `given detail video has grown past its card then the mask reveals the live surface outside the card`() async throws {
+        let surface = Color(red: 1, green: 0, blue: 1)
+            .frame(width: 200, height: 200)
+            .mask(alignment: .top) {
+                RecordingDetailZoomMask(
+                    showsLiveSurface: true, cornerRadius: 0, restingSize: CGSize(width: 120, height: 70), topInset: 30
+                )
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(.white)
+
+        try await withCamerasTab(surface) { window in
+            let image = try screenImage(in: window)
+            let center = CGPoint(x: window.bounds.midX, y: window.bounds.midY)
+            let outsideRestingCard = CGPoint(x: center.x, y: center.y + 55)
+            #expect(try green(at: outsideRestingCard, in: image) < 40)
+        }
+    }
+
+    @Test(arguments: [RecordingSlot.liveStreamFailed, .liveUnavailable])
+    func `given live footage is unavailable then Retry is visible in the video area`(slot: RecordingSlot) async throws {
+        let overlay = RecordingHeroOverlay(
+            state: detailState(instant: snapshotNow, isPlaying: false, slot: slot, isLive: true, isPlayable: false),
+            toggleMute: {}, retryLive: {}, livePlayback: nil
+        )
+        try await withCamerasTab(overlay) { window in
+            // The Retry button is the only saturated gradient in the middle of the plain video area.
+            let videoArea = window.bounds.insetBy(dx: 24, dy: window.bounds.height / 3)
+            let deadline = Date(timeIntervalSinceNow: 1)
+            var visibleHeight = try visibleGradientHeight(in: window, within: videoArea)
+            while visibleHeight < 16, Date.now < deadline {
+                try await Task.sleep(for: .milliseconds(20))
+                visibleHeight = try visibleGradientHeight(in: window, within: videoArea)
+            }
+            #expect(visibleHeight >= 16)
+        }
+    }
+
+    @Test func `given no live source when recordings fail at the live edge then the detail offers Retry`() async throws {
+        // given
+        let camera = try #require(snapshotCameras().first)
+        let model = recordingPlayerFixture(
+            camera: camera, startingAt: snapshotNow, startMode: .automatic, recordings: .failure(.unreachable)
+        )
+
+        // when
+        await model.loadIfNeeded()
+        try #require(model.state.isLive)
+        try #require(model.state.slot == .failed)
+        let view = NavigationStack {
+            RecordingPlayerView(
+                viewModel: model,
+                cameras: [camera],
+                makeViewModel: { camera, instant, mode in
+                    recordingPlayerFixture(camera: camera, startingAt: instant, startMode: mode)
+                },
+                loadPreview: { _, _ in nil },
+                onOpenExports: {}
+            )
+        }
+
+        // then
+        try await withCamerasTab(view) { window in
+            // The camera slot is above the timeline. Only Retry has a saturated gradient here.
+            let videoArea = window.bounds.insetBy(dx: 24, dy: 0)
+                .divided(atDistance: window.bounds.height / 2, from: .minYEdge).slice
+            let deadline = Date(timeIntervalSinceNow: 1)
+            var visibleHeight = try visibleGradientHeight(in: window, within: videoArea)
+            while visibleHeight < 16, Date.now < deadline {
+                try await Task.sleep(for: .milliseconds(20))
+                visibleHeight = try visibleGradientHeight(in: window, within: videoArea)
+            }
+            #expect(visibleHeight >= 16)
         }
     }
 
@@ -87,12 +186,9 @@ struct CameraWallTimelineLayoutTests {
         return try #require(image.cgImage)
     }
 
-    private func visiblePlayButtonHeight(in window: UIWindow) throws -> Int {
-        // In the lower third of a quiet timeline, only the transport circle has a wide band
-        // of saturated gradient; the playhead and the sheet rim are narrow by design.
-        let bottom = window.bounds.insetBy(dx: 20, dy: 0).divided(atDistance: window.bounds.height / 3, from: .maxYEdge).slice
+    private func visibleGradientHeight(in window: UIWindow, within region: CGRect) throws -> Int {
         let image = try screenImage(in: window)
-        let crop = try #require(image.cropping(to: bottom.integral))
+        let crop = try #require(image.cropping(to: region.integral))
         let context = try bitmap(drawing: crop)
         let pixels = try #require(context.data?.assumingMemoryBound(to: UInt8.self))
 
@@ -135,13 +231,18 @@ struct CameraWallTimelineLayoutTests {
 
     @MainActor
     private final class PartialDisclosureScenario {
+        let visibleHeight: CGFloat
         private(set) var frame: CGRect?
+
+        init(visibleHeight: CGFloat) {
+            self.visibleHeight = visibleHeight
+        }
 
         var controls: some View {
             let fullHeight: CGFloat = 140
             return Color(red: 1, green: 0, blue: 1)
                 .frame(width: 80, height: fullHeight)
-                .modifier(TimelineBottomControls(visibleHeight: 80, disclosure: .expanded, fullHeight: fullHeight))
+                .modifier(TimelineBottomControls(visibleHeight: visibleHeight, disclosure: .expanded, fullHeight: fullHeight))
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { self.frame = $0 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
                 .background(.white)

@@ -30,7 +30,7 @@ struct RecordingPlayerSnapshotTests {
     @Test func `given live playback fails then the error and retry fit the video slot`() {
         // given
         let view = recordingDetailScreen(
-            state: detailState(instant: snapshotNow, isPlaying: false, slot: .failed, isLive: true, isPlayable: false),
+            state: detailState(instant: snapshotNow, isPlaying: false, slot: .liveStreamFailed, isLive: true, isPlayable: false),
             retryLive: {}
         ) { Color.black }
 
@@ -202,7 +202,7 @@ private func emptyFilmstrip() -> RecordingFilmstripStore {
 
 /// A playhead 33.4 hours into the two-day span — inside the rich fixture's busy stretch, with
 /// markers on both sides of it so the jump buttons and the marker lane both have something to show.
-private func detailState(
+func detailState(
     instant: Date = snapshotSpanStart.addingTimeInterval(33.4 * 3600),
     timeline: DayTimeline = richTimelineFixture(),
     zoom: TimelineZoom = .day,
@@ -218,6 +218,7 @@ private func detailState(
     RecordingDetailState(
         cameraName: "Driveway",
         instant: instant,
+        readoutInstant: instant,
         span: TimeRange(start: snapshotSpanStart, end: snapshotNow),
         dayTimeline: timeline,
         zoom: zoom,

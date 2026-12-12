@@ -292,7 +292,7 @@ struct RecordingTimelinePanel<RailHeader: View>: View {
     }
 
     private var dayLabel: some View {
-        Text(state.instant, format: .dateTime.weekday(.abbreviated).day().month(.abbreviated))
+        Text(state.readoutInstant, format: .dateTime.weekday(.abbreviated).day().month(.abbreviated))
             .auroraText(.overline)
             .textCase(.uppercase)
             .foregroundStyle(.auroraTextSecondary)
@@ -304,7 +304,7 @@ struct RecordingTimelinePanel<RailHeader: View>: View {
     /// trailed after the seconds, where it would read as part of them.
     private var clock: some View {
         HStack(alignment: .lastTextBaseline, spacing: 1) {
-            Text(state.instant, format: .dateTime.hour(.defaultDigits(amPM: .omitted)).minute())
+            Text(state.readoutInstant, format: .dateTime.hour(.defaultDigits(amPM: .omitted)).minute())
                 .auroraNumerals(.clockDetail)
             Text(verbatim: secondsSuffix)
                 .auroraNumerals(.clockDetailSeconds)
@@ -315,7 +315,7 @@ struct RecordingTimelinePanel<RailHeader: View>: View {
     }
 
     private var secondsSuffix: String {
-        let second = calendar.component(.second, from: state.instant)
+        let second = calendar.component(.second, from: state.readoutInstant)
         return second < 10 ? ":0\(second)" : ":\(second)"
     }
 

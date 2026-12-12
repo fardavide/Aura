@@ -51,7 +51,7 @@ public final class PreviewTileViewModel {
     /// The hour that came back with nothing playable, so the follow doesn't refetch it every tick.
     private var abandonedWindow: TimeRange?
     private var speed: PlaybackSpeed = .oneX
-    @ObservationIgnored private var windowLoad: Task<Void, Never>?
+    @ObservationIgnored private var windowLoad: (window: TimeRange, task: Task<Void, Never>)?
     /// Stamps each window load so one that lands after a newer request — the playhead having moved
     /// on again, or playback having stopped — is dropped instead of yanking the tile backwards.
     private var loadGeneration = 0
@@ -119,7 +119,13 @@ public final class PreviewTileViewModel {
         self.speed = speed
         lastRequestedInstant = instant
         abandonedWindow = nil
-        await load(window: RecordingWindow.containing(instant, mode: speed.recordingMode), at: instant)
+        loadWindow(containing: instant)
+        guard let task = windowLoad?.task else { return }
+        await withTaskCancellationHandler {
+            await task.value
+        } onCancel: {
+            task.cancel()
+        }
     }
 
     /// Leaves playback and puts the tile back on its scrub material at the instant it stopped.
@@ -131,7 +137,7 @@ public final class PreviewTileViewModel {
         isPlaying = false
         loadGeneration += 1
         preloader.cancel()
-        windowLoad?.cancel()
+        windowLoad?.task.cancel()
         windowLoad = nil
         fallBackToPreview(at: instant)
     }
@@ -142,7 +148,7 @@ public final class PreviewTileViewModel {
         if previousMode != speed.recordingMode, isPlaying, let instant = lastRequestedInstant {
             preloader.cancel()
             loadGeneration += 1
-            windowLoad?.cancel()
+            windowLoad?.task.cancel()
             windowLoad = nil
             abandonedWindow = nil
             detachPlayback()
@@ -212,24 +218,23 @@ public final class PreviewTileViewModel {
         loadWindow(containing: time)
     }
 
-    /// Fetches the hour holding `time`, unless one is already in flight or that hour has already
-    /// come back with nothing to play — playback ticks many times a second, so an ungated retry
-    /// would refetch the same empty hour continuously.
+    /// Fetches the hour holding `time`. Ticks in the same window share one request. A later
+    /// window supersedes a pending one, and an empty window is not retried on each tick.
     private func loadWindow(containing time: Date) {
         let window = RecordingWindow.containing(time, mode: speed.recordingMode)
-        guard window != abandonedWindow, windowLoad == nil else { return }
-        let generation = loadGeneration + 1
-        windowLoad = Task { [weak self] in
-            guard !Task.isCancelled else { return }
-            await self?.load(window: window, at: time)
-            if self?.loadGeneration == generation { self?.windowLoad = nil }
-        }
-    }
-
-    private func load(window: TimeRange, at instant: Date) async {
-        guard !Task.isCancelled else { return }
+        guard window != abandonedWindow, window != windowLoad?.window else { return }
+        windowLoad?.task.cancel()
         loadGeneration += 1
         let generation = loadGeneration
+        let task = Task { [weak self] in
+            await self?.load(window: window, at: time, generation: generation)
+            if self?.loadGeneration == generation { self?.windowLoad = nil }
+        }
+        windowLoad = (window, task)
+    }
+
+    private func load(window: TimeRange, at instant: Date, generation: Int) async {
+        guard !Task.isCancelled, generation == loadGeneration else { return }
         let prepared: PreparedRecordingWindow
         do {
             prepared = try await preloader.load(window: window, mode: speed.recordingMode)

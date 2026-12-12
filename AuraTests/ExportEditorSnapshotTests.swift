@@ -127,6 +127,7 @@ private func exportDetail(
         state: RecordingDetailState(
             cameraName: "Driveway",
             instant: exportAnchor,
+            readoutInstant: exportAnchor,
             span: TimeRange(start: snapshotSpanStart, end: snapshotNow),
             dayTimeline: timeline,
             zoom: zoom,

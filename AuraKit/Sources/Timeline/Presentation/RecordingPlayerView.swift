@@ -42,6 +42,7 @@ public struct RecordingPlayerView: View {
     }
 
     public var body: some View {
+        let liveReadoutId = viewModel.livePlayback.flatMap { $0.isPlaying ? ObjectIdentifier($0) : nil }
         RecordingDetailLayout(
             state: viewModel.state,
             actions: actions,
@@ -66,6 +67,10 @@ public struct RecordingPlayerView: View {
         #endif
         .task(id: viewModel.camera.id) { [viewModel] in await viewModel.loadIfNeeded() }
         .task(id: viewModel.camera.id) { [viewModel] in await viewModel.autoRefresh() }
+        .task(id: liveReadoutId) { [viewModel] in
+            guard liveReadoutId != nil else { return }
+            await viewModel.followLiveReadout()
+        }
         .onDisappear { viewModel.stopLivePlayback() }
         .onChange(of: scenePhase) { _, phase in viewModel.handleScenePhase(phase) }
     }
@@ -134,8 +139,14 @@ public struct RecordingPlayerView: View {
     }
 
     private var retryLive: (() -> Void)? {
-        guard case .live = viewModel.display, viewModel.state.slot == .failed else { return nil }
-        return { Task { await viewModel.goLive() } }
+        let state = viewModel.state
+        guard state.isLive else { return nil }
+        switch state.slot {
+        case .liveUnavailable, .liveStreamFailed, .failed:
+            return { Task { await viewModel.goLive() } }
+        case .footage, .loading, .noFootage:
+            return nil
+        }
     }
 
     private var actions: RecordingDetailActions {

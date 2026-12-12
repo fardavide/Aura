@@ -117,6 +117,72 @@ struct RecordingPlayerViewModelTests {
         #expect(sut.hasFootage)
     }
 
+    @Test func `given no live source when opening at live then it shows the latest recording`() async {
+        // given
+        let sut = makeViewModel(segments: footage(from: 7200, to: 7250), startingAt: now)
+
+        // when
+        await sut.loadIfNeeded()
+
+        // then
+        #expect(sut.state.isLive)
+        #expect(sut.state.slot == .footage)
+        #expect(sut.instant == at(7249.5))
+    }
+
+    @Test func `given an empty new hour and no live source when opening at live then the previous hour supplies the picture`() async {
+        // given
+        let clock = Clock(at(7202))
+        let previousHour = TimeRange(start: at(3600), end: at(7200))
+        let recentFootage = footage(from: 3600, to: 7198)
+        let repository = FakeCameraRecordingsRepository(.success([]))
+        repository.segmentsForWindow = { .success($0 == previousHour ? recentFootage : []) }
+        let sut = makeViewModel(repository: repository, startingAt: clock.instant, clock: clock)
+
+        // when
+        await sut.loadIfNeeded()
+
+        // then
+        #expect(repository.lastWindow == previousHour)
+        #expect(sut.state.isLive)
+        #expect(sut.state.slot == .footage)
+        #expect(sut.instant == at(7197.5))
+    }
+
+    @Test func `given no live source or recording when opening at live then it reports the live view is unavailable`() async {
+        let sut = makeViewModel(segments: [], startingAt: now)
+
+        await sut.loadIfNeeded()
+
+        #expect(sut.state.isLive)
+        #expect(sut.state.slot == .liveUnavailable)
+    }
+
+    @Test func `given live had no recording when a recording arrives then tapping Live can recover the picture`() async {
+        let repository = FakeCameraRecordingsRepository(.success([]))
+        let sut = makeViewModel(repository: repository, startingAt: now)
+        await sut.loadIfNeeded()
+        repository.result = .success(footage(from: 7200, to: 7250))
+
+        await sut.goLive()
+
+        #expect(sut.state.slot == .footage)
+    }
+
+    @Test func `given live has no picture when the user retries then the screen shows loading during the fetch`() async {
+        let repository = FakeCameraRecordingsRepository(.success([]))
+        let sut = makeViewModel(repository: repository, startingAt: now)
+        await sut.loadIfNeeded()
+        repository.onSegments = { [weak sut] _ in
+            let slot = await sut?.state.slot
+            #expect(slot == .loading)
+        }
+
+        await sut.goLive()
+
+        #expect(repository.fetchCount == 4)
+    }
+
     @Test func `given a paused playhead near live when switching cameras then the same moment opens paused`() async {
         // given
         let playhead = at(7299.75)
@@ -152,6 +218,37 @@ struct RecordingPlayerViewModelTests {
         #expect(sut.state.slot == .noFootage)
         #expect(sut.instant == playhead)
         #expect(!sut.isPlaying)
+    }
+
+    @Test func `given live detail when time advances then the displayed clock moves before an overlay refresh`() async throws {
+        // given
+        let clock = Clock(at(7300))
+        let fixture = try #require(Bundle.module.url(forResource: "recording", withExtension: "mp4", subdirectory: "Fixtures"))
+        let source = CameraStreamSource(url: fixture, headers: [:])
+        let sut = makeViewModel(segments: [], startingAt: clock.instant, clock: clock, liveSource: source)
+        await sut.loadIfNeeded()
+        try #require(sut.state.isLive)
+        try #require(sut.isPlaying)
+
+        // when
+        clock.instant = at(7303)
+        sut.updateLiveReadout()
+
+        // then
+        #expect(sut.state.readoutInstant == at(7303))
+    }
+
+    @Test func `given a live clock ahead of the track then the timeline playhead stays at the recording edge`() async throws {
+        let clock = Clock(at(7300))
+        let fixture = try #require(Bundle.module.url(forResource: "recording", withExtension: "mp4", subdirectory: "Fixtures"))
+        let source = CameraStreamSource(url: fixture, headers: [:])
+        let sut = makeViewModel(segments: [], startingAt: clock.instant, clock: clock, liveSource: source)
+        await sut.loadIfNeeded()
+        try #require(sut.state.isLive)
+        clock.instant = at(7330)
+        sut.updateLiveReadout()
+
+        #expect(sut.state.instant == sut.state.span.end)
     }
 
     @Test func `given live playback when refreshing then the playhead follows the new live edge`() async {
@@ -1075,6 +1172,70 @@ struct RecordingPlayerViewModelTests {
         #expect(sut.state.isLive)
     }
 
+    @Test func `given a live source when the newest recording runs out then playback switches to the live stream`() async throws {
+        // given
+        let clock = Clock(at(9005))
+        let source = CameraStreamSource(url: URL(fileURLWithPath: "/unused-live-stream.m3u8"), headers: [:])
+        let sut = makeViewModel(segments: footage(from: 7200, to: 9005), startingAt: at(9000), clock: clock, liveSource: source)
+        await sut.loadIfNeeded()
+        guard case let .ready(player) = sut.display else {
+            Issue.record("Expected the newest recording before reaching the live edge")
+            return
+        }
+        try #require(sut.isPlaying)
+
+        // when
+        clock.instant = at(9012)
+        sut.playbackTimeChanged(to: 1805, from: player)
+        await sut.advanceToNextWindow()
+
+        // then
+        #expect(sut.state.isLive)
+        #expect(isLive(sut.display))
+        #expect(sut.state.slot != .noFootage)
+    }
+
+    @Test func `given a live source when the recording ends as an empty current hour starts then playback switches to live`() async throws {
+        // given
+        let clock = Clock(at(7199))
+        let repository = FakeCameraRecordingsRepository(.success(footage(from: 3600, to: 7198)))
+        let source = CameraStreamSource(url: URL(fileURLWithPath: "/unused-live-stream.m3u8"), headers: [:])
+        let sut = makeViewModel(repository: repository, startingAt: at(7195), clock: clock, liveSource: source)
+        await sut.loadIfNeeded()
+        try #require(isReady(sut.display))
+        try #require(sut.isPlaying)
+
+        // when
+        clock.instant = at(7202)
+        repository.result = .success([])
+        await sut.advanceToNextWindow()
+
+        // then
+        #expect(repository.lastWindow == TimeRange(start: at(7200), end: at(10800)))
+        #expect(sut.state.isLive)
+        #expect(isLive(sut.display))
+        #expect(sut.state.slot != .noFootage)
+    }
+
+    @Test func `given a live source when a recording ends before an empty historical hour then the gap stays visible`() async throws {
+        // given
+        let clock = Clock(at(10802))
+        let repository = FakeCameraRecordingsRepository(.success(footage(from: 3600, to: 7198)))
+        let source = CameraStreamSource(url: URL(fileURLWithPath: "/unused-live-stream.m3u8"), headers: [:])
+        let sut = makeViewModel(repository: repository, startingAt: at(7195), clock: clock, liveSource: source)
+        await sut.loadIfNeeded()
+        try #require(isReady(sut.display))
+
+        // when
+        repository.result = .success([])
+        await sut.advanceToNextWindow()
+
+        // then
+        #expect(sut.instant == at(7200))
+        #expect(sut.state.slot == .noFootage)
+        #expect(!sut.state.isLive)
+    }
+
     @Test func `given new footage when the live hour plays out then playback continues into it`() async {
         // given
         let clock = Clock(at(9005))
@@ -1151,6 +1312,26 @@ struct RecordingPlayerViewModelTests {
         #expect(sut.state.isLive)
     }
 
+    @Test func `given an empty new hour and no live source when tapping Live then the previous hour supplies the picture`() async throws {
+        // given
+        let clock = Clock(at(7202))
+        let previousHour = TimeRange(start: at(3600), end: at(7200))
+        let recentFootage = footage(from: 3600, to: 7198)
+        let repository = FakeCameraRecordingsRepository(.success([]))
+        repository.segmentsForWindow = { .success($0 == previousHour ? recentFootage : []) }
+        let sut = makeViewModel(repository: repository, startingAt: at(5000), clock: clock)
+        await sut.loadIfNeeded()
+        try #require(!sut.state.isLive)
+
+        // when
+        await sut.goLive()
+
+        // then
+        #expect(sut.state.isLive)
+        #expect(sut.state.slot == .footage)
+        #expect(sut.instant == at(7197.5))
+    }
+
     @Test func `given a recording opened at the live edge then it reads live from the start`() async {
         // given - when
         let sut = makeViewModel(segments: footage(from: 7200, to: 7300), startingAt: now)
@@ -1200,6 +1381,28 @@ struct RecordingPlayerViewModelTests {
         #expect(sut.state.isLive)
     }
 
+    @Test func `given an empty new hour and no live source when scrubbing to Live then the previous hour supplies the picture`() async throws {
+        // given
+        let clock = Clock(at(7202))
+        let previousHour = TimeRange(start: at(3600), end: at(7200))
+        let recentFootage = footage(from: 3600, to: 7198)
+        let repository = FakeCameraRecordingsRepository(.success([]))
+        repository.segmentsForWindow = { .success($0 == previousHour ? recentFootage : []) }
+        let sut = makeViewModel(repository: repository, startingAt: at(5000), clock: clock)
+        await sut.loadIfNeeded()
+        try #require(!sut.state.isLive)
+
+        // when
+        sut.beginScrub()
+        sut.scrub(to: sut.span.end)
+        await sut.endScrub()
+
+        // then
+        #expect(sut.state.isLive)
+        #expect(sut.state.slot == .footage)
+        #expect(sut.instant == at(7197.5))
+    }
+
     // MARK: - The video slot
 
     @Test(arguments: [true, false])
@@ -1238,14 +1441,14 @@ struct RecordingPlayerViewModelTests {
             }
         }
         await sut.loadIfNeeded()
-        #expect(sut.state.slot == .failed)
+        #expect(sut.state.slot == .liveStreamFailed)
         clock.instant = at(7330)
 
         // when
         await sut.refreshOverlays()
 
         // then
-        #expect(sut.state.slot == .failed)
+        #expect(sut.state.slot == .liveStreamFailed)
         #expect(!sut.isPlaying)
         #expect(!sut.state.isPlayable)
     }
@@ -1376,11 +1579,14 @@ struct RecordingPlayerViewModelTests {
         #expect(sut.state.isPlayable)
     }
 
-    @Test func `given live playback when paused and resumed then the owner follows both actions`() async {
+    @Test func `given live playback when paused and resumed then the owner follows both actions`() async throws {
         // given
-        let source = CameraStreamSource(url: URL(fileURLWithPath: "/unused-live-stream.m3u8"), headers: [:])
+        let fixture = try #require(Bundle.module.url(forResource: "recording", withExtension: "mp4", subdirectory: "Fixtures"))
+        let source = CameraStreamSource(url: fixture, headers: [:])
         let sut = makeViewModel(segments: [], startingAt: now, liveSource: source)
         await sut.loadIfNeeded()
+        try #require(sut.state.isLive)
+        try #require(sut.isPlaying)
 
         // when
         sut.togglePlayPause()
@@ -1408,7 +1614,7 @@ struct RecordingPlayerViewModelTests {
         NotificationCenter.default.post(name: AVPlayerItem.failedToPlayToEndTimeNotification, object: item)
 
         // then
-        #expect(sut.state.slot == .failed)
+        #expect(sut.state.slot == .liveStreamFailed)
         #expect(!sut.state.isPlaying)
         #expect(!sut.state.isPlayable)
     }

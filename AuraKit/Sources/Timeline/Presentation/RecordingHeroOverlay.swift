@@ -22,12 +22,14 @@ struct RecordingHeroOverlay: View {
         case .footage: chrome
         case .loading: loading
         case .noFootage: noFootage
-        case .failed:
+        case .liveUnavailable: liveUnavailable
+        case .liveStreamFailed:
             if let retryLive {
                 LivePlaybackFailureView(retry: retryLive)
             } else {
                 failed
             }
+        case .failed: failed
         }
     }
 
@@ -95,8 +97,24 @@ struct RecordingHeroOverlay: View {
         }
     }
 
-    /// The stack the live camera screen draws for "No live stream", so both player screens fail
-    /// the same way.
+    private var liveUnavailable: some View {
+        VStack(spacing: 6) {
+            Image(systemName: "video.slash")
+                .font(.system(size: 26))
+                .foregroundStyle(.auroraTextTertiary)
+            Text("Live view unavailable")
+                .auroraText(.bodyEmphasis)
+                .foregroundStyle(.auroraTextPrimary)
+            Text("No live stream or recent recording is available.")
+                .auroraText(.body)
+                .foregroundStyle(.auroraTextSecondary)
+            retryButton
+        }
+        .multilineTextAlignment(.center)
+        .padding(.horizontal, 24)
+    }
+
+    /// Recording requests can fail even while the playhead is at Live.
     private var failed: some View {
         VStack(spacing: 5) {
             Image(systemName: "wifi.slash")
@@ -109,9 +127,18 @@ struct RecordingHeroOverlay: View {
             Text("Check your connection settings.")
                 .auroraText(.body)
                 .foregroundStyle(.auroraTextTertiary)
+            retryButton
         }
         .multilineTextAlignment(.center)
         .padding(.horizontal, 24)
+    }
+
+    @ViewBuilder private var retryButton: some View {
+        if let retryLive {
+            Button("Retry", action: retryLive)
+                .buttonStyle(.auroraGradient)
+                .padding(.top, 12)
+        }
     }
 
     private var identity: some View {
@@ -119,7 +146,7 @@ struct RecordingHeroOverlay: View {
             Text(state.cameraName)
                 .auroraText(.tileTitle)
                 .foregroundStyle(.white)
-            Text(state.instant, format: .dateTime.hour(.defaultDigits(amPM: .omitted)).minute(.twoDigits).second(.twoDigits))
+            Text(state.readoutInstant, format: .dateTime.hour(.defaultDigits(amPM: .omitted)).minute(.twoDigits).second(.twoDigits))
                 .auroraNumerals(.rulerLabel)
                 .foregroundStyle(.auroraTextSecondary)
         }

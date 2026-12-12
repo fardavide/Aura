@@ -42,6 +42,7 @@ private func detailState(instant: Date, markers: [ReviewMarker]) -> RecordingDet
     RecordingDetailState(
         cameraName: "Driveway",
         instant: instant,
+        readoutInstant: instant,
         span: TimeRange(start: at(-1_000), end: at(1_000)),
         dayTimeline: DayTimeline(markers: markers, motion: [], gaps: []),
         zoom: .day,

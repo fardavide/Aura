@@ -163,6 +163,22 @@ struct TimelineTransportTests {
         #expect(scenario.clock.instant == at(100))
     }
 
+    @Test func `given a playing live wall when time advances then the clock follows the live preview`() {
+        // given
+        var present = at(1000)
+        let scenario = Scenario(instant: present, now: { present })
+
+        // when
+        present = at(1003)
+        scenario.sut.advance(byRealSeconds: 3)
+
+        // then
+        #expect(scenario.sut.readoutInstant == at(1003))
+        #expect(scenario.clock.instant == at(1000))
+        #expect(scenario.sut.showsLivePreviews)
+        #expect(scenario.sut.isWallPlaying)
+    }
+
     @Test func `given a selected speed when advancing then the clock runs at it`() {
         // given
         let scenario = Scenario(instant: at(100))
@@ -289,6 +305,73 @@ struct TimelineTransportTests {
         #expect(!scenario.sut.isPlaying)
     }
 
+    @Test func `given the wall is playing at live when a scrub settles in history then recordings start playing`() {
+        let scenario = Scenario(instant: at(1000))
+
+        scenario.sut.beginInteraction()
+        scenario.clock.beginScrub()
+        scenario.clock.scrub(to: at(950))
+        scenario.clock.endScrub()
+        scenario.sut.endInteraction()
+
+        #expect(scenario.sut.isPlaying)
+    }
+
+    @Test func `given playback restarted in history after a live pause when playback reaches Live then the wall keeps playing`() {
+        // given
+        let scenario = Scenario(instant: at(1000))
+        scenario.sut.togglePlayPause()
+        scenario.scrub(to: at(950))
+        scenario.sut.togglePlayPause()
+
+        // when
+        scenario.sut.advance(byRealSeconds: 51)
+
+        // then
+        #expect(scenario.sut.showsLivePreviews)
+        #expect(scenario.sut.isWallPlaying)
+    }
+
+    @Test func `given playback restarted in history after a live pause when scrubbing to Live then the wall keeps playing`() {
+        // given
+        let scenario = Scenario(instant: at(1000))
+        scenario.sut.togglePlayPause()
+        scenario.scrub(to: at(950))
+        scenario.sut.togglePlayPause()
+
+        // when
+        scenario.scrub(to: at(1000))
+
+        // then
+        #expect(scenario.sut.showsLivePreviews)
+        #expect(scenario.sut.isWallPlaying)
+    }
+
+    @Test func `given a paused live wall when scrubbing through history and back to Live then the wall stays paused`() {
+        // given
+        let scenario = Scenario(instant: at(1000))
+        scenario.sut.togglePlayPause()
+
+        // when
+        scenario.scrub(to: at(950))
+        scenario.scrub(to: at(1000))
+
+        // then
+        #expect(scenario.sut.showsLivePreviews)
+        #expect(!scenario.sut.isWallPlaying)
+    }
+
+    @Test func `given playback was paused in history when scrubbing to Live then the wall stays paused`() {
+        let scenario = Scenario(instant: at(1000))
+        scenario.scrub(to: at(950))
+        scenario.sut.togglePlayPause()
+
+        scenario.scrub(to: at(1000))
+
+        #expect(scenario.sut.showsLivePreviews)
+        #expect(!scenario.sut.isWallPlaying)
+    }
+
     @Test func `given repeated interaction phases then the resume intent survives them`() {
         // given — a scroll reports tracking, then interacting, then decelerating, each as a begin
         let scenario = Scenario(instant: at(400))
@@ -338,10 +421,23 @@ private struct Scenario {
     let clock: ScrubClock
     let sut: TimelineTransport
 
-    init(instant: Date = at(100), gaps: [FootageGap] = [], span: TimeRange = TimeRange(start: at(0), end: at(1000))) {
+    init(
+        instant: Date = at(100),
+        gaps: [FootageGap] = [],
+        span: TimeRange = TimeRange(start: at(0), end: at(1000)),
+        now: @escaping @MainActor () -> Date = { at(1000) }
+    ) {
         clock = ScrubClock(instant: instant)
-        sut = TimelineTransport(clock: clock, now: { at(1000) }, span: span)
+        sut = TimelineTransport(clock: clock, now: now, span: span)
         sut.update(gaps: gaps, span: span)
+    }
+
+    func scrub(to instant: Date) {
+        sut.beginInteraction()
+        clock.beginScrub()
+        clock.scrub(to: instant)
+        clock.endScrub()
+        sut.endInteraction()
     }
 }
 

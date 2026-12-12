@@ -289,22 +289,23 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
     /// identically, sits behind it blurred and canvas-filling; the real, sharp, gesture-driving
     /// `ZoomableContainer` sits in front, masked down to just the card's own rect at `alignment`,
     /// so the sharp copy is all that shows there and the blurred mirror only shows through where
-    /// the picture has grown beyond it.
+    /// the picture has grown beyond it. Live uses the full canvas for the sharp layer, so its
+    /// single native video surface can grow while staying attached to Picture in Picture.
     private func growableSlot(boxSize: CGSize, alignment: Alignment, topInset: CGFloat = 0) -> some View {
         let chrome = AuroraZoomChrome(scale: zoomTransform.scale)
         return ZStack(alignment: alignment) {
-            video
-                .frame(width: boxSize.width, height: boxSize.height)
-                .background(Color.auroraBase)
-                // Rounded to match the sharp layer's own clip and its mask — otherwise the
-                // blurred backdrop's square corners peek past the border's rounded ones.
-                .clipShape(RoundedRectangle(cornerRadius: Self.videoCornerRadius * chrome.borderOpacity, style: .continuous))
-                .scaleEffect(zoomTransform.scale)
-                .offset(zoomTransform.offset)
-                .offset(y: topInset)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
-                .clipped()
-                .blur(radius: chrome.imageBlurRadius)
+            if livePlayback == nil {
+                video
+                    .frame(width: boxSize.width, height: boxSize.height)
+                    .background(Color.auroraBase)
+                    .clipShape(RoundedRectangle(cornerRadius: Self.videoCornerRadius * chrome.borderOpacity, style: .continuous))
+                    .scaleEffect(zoomTransform.scale)
+                    .offset(zoomTransform.offset)
+                    .offset(y: topInset)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
+                    .clipped()
+                    .blur(radius: chrome.imageBlurRadius)
+            }
             ZoomableContainer(
                 onSingleTap: {},
                 clipsContent: true,
@@ -319,12 +320,12 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
                     .clipShape(RoundedRectangle(cornerRadius: Self.videoCornerRadius * chrome.borderOpacity, style: .continuous))
             }
             .mask(alignment: alignment) {
-                // Rounded to match the sharp layer's own clip — see `LiveVideoLayout.videoSurface`'s
-                // identical mask for why a plain rectangle here would cut a hard square corner at
-                // the box's fixed edge once the scaled content's own rounding moves past it.
-                RoundedRectangle(cornerRadius: Self.videoCornerRadius * chrome.borderOpacity, style: .continuous)
-                    .frame(width: boxSize.width, height: boxSize.height)
-                    .offset(y: topInset)
+                RecordingDetailZoomMask(
+                    showsLiveSurface: livePlayback != nil,
+                    cornerRadius: Self.videoCornerRadius * chrome.borderOpacity,
+                    restingSize: boxSize,
+                    topInset: topInset
+                )
             }
         }
         .opacity(pictureOpacity)
@@ -437,5 +438,22 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
         #else
         return .split
         #endif
+    }
+}
+
+struct RecordingDetailZoomMask: View {
+    let showsLiveSurface: Bool
+    let cornerRadius: CGFloat
+    let restingSize: CGSize
+    let topInset: CGFloat
+
+    @ViewBuilder var body: some View {
+        if showsLiveSurface {
+            Rectangle()
+        } else {
+            RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+                .frame(width: restingSize.width, height: restingSize.height)
+                .offset(y: topInset)
+        }
     }
 }
