@@ -148,6 +148,9 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
             .frame(maxHeight: .infinity)
             .padding(.trailing, insets.trailing)
             .padding(.bottom, insets.bottom)
+            .modifier(TimelineDisclosureBackgroundDrag(
+                edge: .trailing, controlsExtent: Self.railWidth, disclosure: $disclosure, drag: $disclosureDrag
+            ))
             .auroraSheet(edge: .trailing, showsGrabber: false)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -202,10 +205,14 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { expandedControlsHeight = $0 }
                         .modifier(TimelineBottomControls(
-                            visibleHeight: visibleBottomControlsHeight, disclosure: disclosure, fullHeight: expandedControlsHeight
+                            visibleHeight: visibleBottomControlsHeight, disclosure: disclosure,
+                            fullHeight: expandedControlsHeight, bottomInset: insets.bottom
                         ))
                 }
                 .frame(maxWidth: .infinity)
+                .modifier(TimelineDisclosureBackgroundDrag(
+                    edge: .bottom, controlsExtent: expandedControlsHeight ?? 0, disclosure: $disclosure, drag: $disclosureDrag
+                ))
                 .auroraSheet(edge: .bottom, showsGrabber: false)
             }
             .overlay(alignment: .top) {

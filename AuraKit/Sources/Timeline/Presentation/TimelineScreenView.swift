@@ -227,25 +227,33 @@ public struct TimelineScreenView: View {
         } else {
             disclosure == .collapsed ? 0 : nil
         }
-        return ZStack(alignment: .bottom) {
-            grid(cameras: cameras, bottomInset: TimelineDisclosureHandle.bottomHeight + (visibleHeight ?? 180))
-            VStack(spacing: 0) {
-                TimelineDisclosureHandle(
-                    edge: .bottom, controlsExtent: cardHeight ?? 0, identifier: "camera-wall-timeline-disclosure",
-                    disclosure: $disclosure, drag: $disclosureDrag
-                )
-                ScrollableTimelineView(
-                    arrangement: isCompactWidth ? .stack : .row,
-                    span: viewModel.span, timeline: timeline, clock: viewModel.clock, transport: viewModel.transport
-                ) { time in
-                    viewModel.scrub(to: time)
+        return GeometryReader { proxy in
+            ZStack(alignment: .bottom) {
+                grid(cameras: cameras, bottomInset: TimelineDisclosureHandle.bottomHeight + (visibleHeight ?? 180))
+                VStack(spacing: 0) {
+                    TimelineDisclosureHandle(
+                        edge: .bottom, controlsExtent: cardHeight ?? 0, identifier: "camera-wall-timeline-disclosure",
+                        disclosure: $disclosure, drag: $disclosureDrag
+                    )
+                    ScrollableTimelineView(
+                        arrangement: isCompactWidth ? .stack : .row,
+                        span: viewModel.span, timeline: timeline, clock: viewModel.clock, transport: viewModel.transport
+                    ) { time in
+                        viewModel.scrub(to: time)
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { cardHeight = $0 }
+                    .modifier(TimelineBottomControls(
+                        visibleHeight: visibleHeight, disclosure: disclosure,
+                        fullHeight: cardHeight, bottomInset: proxy.safeAreaInsets.bottom
+                    ))
                 }
-                .fixedSize(horizontal: false, vertical: true)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { cardHeight = $0 }
-                .modifier(TimelineBottomControls(visibleHeight: visibleHeight, disclosure: disclosure, fullHeight: cardHeight))
+                .frame(maxWidth: .infinity)
+                .modifier(TimelineDisclosureBackgroundDrag(
+                    edge: .bottom, controlsExtent: cardHeight ?? 0, disclosure: $disclosure, drag: $disclosureDrag
+                ))
+                .auroraSheet(edge: .bottom, showsGrabber: false)
             }
-            .frame(maxWidth: .infinity)
-            .auroraSheet(edge: .bottom, showsGrabber: false)
         }
     }
 
@@ -302,6 +310,9 @@ public struct TimelineScreenView: View {
                         .accessibilityHidden(disclosure == .collapsed)
                     }
                     .frame(maxHeight: .infinity)
+                    .modifier(TimelineDisclosureBackgroundDrag(
+                        edge: .trailing, controlsExtent: cardWidth, disclosure: $disclosure, drag: $disclosureDrag
+                    ))
                     .auroraSheet(edge: .trailing, showsGrabber: false)
                 }
             }

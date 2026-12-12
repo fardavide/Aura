@@ -27,8 +27,45 @@ struct TimelineDisclosureHandle: View {
         .buttonStyle(.plain)
         .accessibilityLabel(disclosure == .expanded ? "Hide timeline controls" : "Show timeline controls")
         .accessibilityIdentifier(identifier)
-        // The grip moves with the pointer. A local coordinate space would measure from its moving origin.
-        .highPriorityGesture(DragGesture(minimumDistance: 8, coordinateSpace: .global)
+        .highPriorityGesture(TimelineDisclosurePan(
+            edge: edge, controlsExtent: controlsExtent, disclosure: $disclosure, drag: drag, layoutDirection: layoutDirection
+        ))
+        // The touch target extends above and below the visible strip.
+        .frame(height: edge == .bottom ? Self.bottomHeight : nil)
+    }
+}
+
+struct TimelineDisclosureBackgroundDrag: ViewModifier {
+    let edge: AuroraSheetEdge
+    let controlsExtent: CGFloat
+    @Binding var disclosure: RecordingTimelineDisclosure
+    let drag: GestureState<CGSize?>
+
+    @Environment(\.layoutDirection) private var layoutDirection
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                Color.clear
+                    .contentShape(.rect)
+                    .gesture(TimelineDisclosurePan(
+                        edge: edge, controlsExtent: controlsExtent, disclosure: $disclosure, drag: drag,
+                        layoutDirection: layoutDirection
+                    ))
+            }
+    }
+}
+
+private struct TimelineDisclosurePan: Gesture {
+    let edge: AuroraSheetEdge
+    let controlsExtent: CGFloat
+    @Binding var disclosure: RecordingTimelineDisclosure
+    let drag: GestureState<CGSize?>
+    let layoutDirection: LayoutDirection
+
+    var body: some Gesture {
+        // The sheet follows the pointer, so its local coordinate space moves during the drag.
+        DragGesture(minimumDistance: 8, coordinateSpace: .global)
             .updating(drag) { value, translation, transaction in
                 transaction.animation = nil
                 translation = oriented(value.translation)
@@ -39,9 +76,6 @@ struct TimelineDisclosureHandle: View {
                     fullExtent: controlsExtent, edge: edge
                 )
             }
-        )
-        // The touch target extends above and below the visible strip.
-        .frame(height: edge == .bottom ? Self.bottomHeight : nil)
     }
 
     private func oriented(_ translation: CGSize) -> CGSize {
