@@ -38,6 +38,8 @@ settings remain unchanged, and each port remains editable independently. The use
 confirmed that entering 1984 restored playback after updating to 0.8.0.
 
 ## Done
+- **Cameras 1.0.5.** Timeline panels accept drags from exposed glass and slide their controls
+  behind the bottom system bars. Live detail zoom blurs the video outside the resting card.
 - **Cameras 1.0.4.** Live clocks advance on the wall and in camera detail. A scrub from playing
   Live carries playback into recordings, and tiles avoid duplicate startup requests. The shared
   sheet fade stays continuous at full expansion, and live detail video zooms past the resting card.

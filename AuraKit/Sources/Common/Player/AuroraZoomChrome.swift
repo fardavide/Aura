@@ -13,6 +13,7 @@ import Foundation
 /// perceive pixel-for-pixel over a single well-chosen threshold.
 public struct AuroraZoomChrome: Equatable, Sendable {
     public let borderOpacity: Double
+    public let blurIntensity: Double
     /// How much to blur the picture, in points — screen-space, applied to the already-scaled
     /// result, so it reads as a constant amount of "frost" regardless of zoom level rather than
     /// scaling up together with the picture.
@@ -23,7 +24,6 @@ public struct AuroraZoomChrome: Equatable, Sendable {
         // it and the border fading out together over the remaining 70% — border stays fully
         // opaque through the ramp so the card doesn't lose its edge the instant a pinch starts.
         let midScale = 1 + (fillScale - 1) * 0.3
-        let blurIntensity: Double
         switch scale {
         case ..<1.001:
             borderOpacity = 1

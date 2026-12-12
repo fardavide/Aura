@@ -103,3 +103,4 @@ decision that supersedes an earlier one so readers can find the current rule and
 - [0095](decisions/0095-website-feature-flags.md) Serve global feature switches from the project website and keep built-in defaults available offline.
 - [0096](decisions/0096-live-wall-transport-and-bottom-sheet.md) Pause live previews in place and fade retracting timeline controls into the sheet glass.
 - [0097](decisions/0097-live-clocks-and-camera-detail-motion.md) Keep live readouts current, preserve play intent into recordings, and keep the sheet and live zoom transitions continuous.
+- [0098](decisions/0098-timeline-chrome-and-live-zoom-blur.md) Let retracting controls pass behind the system bars and blur live video outside its resting card.

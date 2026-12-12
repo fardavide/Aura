@@ -53,6 +53,48 @@ struct CameraWallTimelineLayoutTests {
         }
     }
 
+    @Test func `given the controls are retracting then they remain visible into the bottom safe area`() async throws {
+        // given
+        let scenario = PartialDisclosureScenario(visibleHeight: 80)
+        try await withCamerasTab(scenario.bottomAnchoredControls) { window in
+            // when
+            let deadline = Date(timeIntervalSinceNow: 1)
+            while scenario.frame == nil, Date.now < deadline {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            let viewport = try #require(scenario.frame)
+            let belowViewport = CGPoint(x: viewport.minX + 24, y: viewport.maxY + 6)
+            try #require(window.bounds.contains(belowViewport))
+            let image = try screenImage(in: window)
+
+            // then
+            // This leading-edge sample stays clear of the centered tab bar.
+            #expect(try green(at: belowViewport, in: image) < 200)
+        }
+    }
+
+    @Test func `given the controls are nearly collapsed then they fade at the screen edge`() async throws {
+        // given
+        let visibleHeight: CGFloat = 18
+        let scenario = PartialDisclosureScenario(visibleHeight: visibleHeight)
+        try await withCamerasTab(scenario.bottomAnchoredControls) { window in
+            // when
+            let deadline = Date(timeIntervalSinceNow: 1)
+            while scenario.frame == nil, Date.now < deadline {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            let viewport = try #require(scenario.frame)
+            let nearScreenEdge = CGPoint(x: viewport.minX + 24, y: window.bounds.maxY - 12)
+            try #require(nearScreenEdge.y > viewport.maxY + visibleHeight)
+            let image = try screenImage(in: window)
+
+            // then
+            // Beside the floating tab bar, the blended green channel reveals the retracting controls.
+            let blendedGreen = try green(at: nearScreenEdge, in: image)
+            #expect((40...235).contains(blendedGreen))
+        }
+    }
+
     @Test func `given a drag one point short of full expansion then the controls are already opaque near the lower edge`() async throws {
         // given
         let scenario = PartialDisclosureScenario(visibleHeight: 139)
@@ -149,6 +191,52 @@ struct CameraWallTimelineLayoutTests {
         }
     }
 
+    @Test func `given playable footage when opening camera detail then its expanded play button fits above the home indicator`() async throws {
+        // given
+        let camera = try #require(snapshotCameras().first)
+        let footage = RecordingSegment(
+            range: TimeRange(start: snapshotNow.addingTimeInterval(-120), end: snapshotNow.addingTimeInterval(-1)),
+            duration: 119
+        )
+        let model = recordingPlayerFixture(
+            camera: camera, startingAt: snapshotNow, startMode: .automatic, recordings: .success([footage])
+        )
+        await model.loadIfNeeded()
+        try #require(model.state.isPlayable)
+        @Bindable var navigation = RecordingNavigation()
+        let camerasTab = NavigationStack(path: $navigation.path) {
+            Color.clear.navigationDestination(for: RecordingNavigation.Destination.self) { _ in
+                RecordingPlayerView(
+                    viewModel: model,
+                    cameras: [camera],
+                    makeViewModel: { camera, instant, mode in
+                        recordingPlayerFixture(camera: camera, startingAt: instant, startMode: mode)
+                    },
+                    loadPreview: { _, _ in nil },
+                    onOpenExports: {}
+                )
+            }
+        }
+
+        try await withCamerasTab(camerasTab) { window in
+            // when
+            navigation.path = [.recording]
+            let deadline = Date(timeIntervalSinceNow: 1)
+            var visibleHeight = 0
+            while visibleHeight < 38, Date.now < deadline {
+                try await Task.sleep(for: .milliseconds(20))
+                // Below the strip and zoom picker, only the play button has a saturated gradient.
+                let transportArea = window.bounds.inset(by: window.safeAreaInsets).insetBy(dx: 24, dy: 0)
+                    .divided(atDistance: 106, from: .maxYEdge).slice
+                visibleHeight = try visibleGradientHeight(in: window, within: transportArea)
+            }
+
+            // then
+            // Allow a few antialiased edge rows of the 44-point circle.
+            #expect(visibleHeight >= 38)
+        }
+    }
+
     private func withCamerasTab(_ view: some View, check: (UIWindow) async throws -> Void) async throws {
         let host = UIHostingController(rootView: TabView {
             Tab("Cameras", systemImage: "video") { view }
@@ -229,6 +317,16 @@ struct CameraWallTimelineLayoutTests {
         return context
     }
 
+    @Observable
+    @MainActor
+    fileprivate final class RecordingNavigation {
+        enum Destination: Hashable {
+            case recording
+        }
+
+        var path: [Destination] = []
+    }
+
     @MainActor
     private final class PartialDisclosureScenario {
         let visibleHeight: CGFloat
@@ -239,13 +337,28 @@ struct CameraWallTimelineLayoutTests {
         }
 
         var controls: some View {
-            let fullHeight: CGFloat = 140
-            return Color(red: 1, green: 0, blue: 1)
-                .frame(width: 80, height: fullHeight)
-                .modifier(TimelineBottomControls(visibleHeight: visibleHeight, disclosure: .expanded, fullHeight: fullHeight))
+            coloredControls(bottomInset: 0)
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { self.frame = $0 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
                 .background(.white)
+        }
+
+        var bottomAnchoredControls: some View {
+            GeometryReader { proxy in
+                self.coloredControls(bottomInset: proxy.safeAreaInsets.bottom)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomLeading)
+            }
+            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { self.frame = $0 }
+            .background { Color.white.ignoresSafeArea(.container, edges: .bottom) }
+        }
+
+        private func coloredControls(bottomInset: CGFloat) -> some View {
+            let fullHeight: CGFloat = 140
+            return Color(red: 1, green: 0, blue: 1)
+                .frame(width: 80, height: fullHeight)
+                .modifier(TimelineBottomControls(
+                    visibleHeight: visibleHeight, disclosure: .expanded, fullHeight: fullHeight, bottomInset: bottomInset
+                ))
         }
     }
 }
