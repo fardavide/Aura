@@ -1579,11 +1579,14 @@ struct RecordingPlayerViewModelTests {
         #expect(sut.state.isPlayable)
     }
 
-    @Test func `given live playback when paused and resumed then the owner follows both actions`() async {
+    @Test func `given live playback when paused and resumed then the owner follows both actions`() async throws {
         // given
-        let source = CameraStreamSource(url: URL(fileURLWithPath: "/unused-live-stream.m3u8"), headers: [:])
+        let fixture = try #require(Bundle.module.url(forResource: "recording", withExtension: "mp4", subdirectory: "Fixtures"))
+        let source = CameraStreamSource(url: fixture, headers: [:])
         let sut = makeViewModel(segments: [], startingAt: now, liveSource: source)
         await sut.loadIfNeeded()
+        try #require(sut.state.isLive)
+        try #require(sut.isPlaying)
 
         // when
         sut.togglePlayPause()
