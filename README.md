@@ -43,6 +43,11 @@ CI builds both platforms and runs the tests on every push/PR to `main`.
 
 ## Changelog
 
+### 1.0.5 — 2026-12-12
+
+- **Timeline sheets.** Expanded controls sit above the bottom bar and slide behind it as you lower the sheet. Drag from the handle or an open spot on the sheet.
+- **Live zoom.** Camera detail keeps the center sharp and blurs the video that grows outside the card during a pinch.
+
 ### 1.0.4 — 2026-12-11
 
 - **Cameras playback.** Live clocks keep ticking, and the wall carries playback into recordings when you scrub back.
