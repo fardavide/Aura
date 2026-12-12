@@ -15,14 +15,17 @@ struct TimelineBottomControls: ViewModifier {
                 GeometryReader { proxy in
                     // Keep the layout above system chrome at rest. During retraction the
                     // content can travel through the inset before fading out at the screen edge.
-                    let visibleHeight = proxy.size.height + min(bottomInset, proxy.size.height)
+                    let visibleHeight = proxy.size.height + bottomInset
                     let hiddenHeight = max(0, (fullHeight ?? proxy.size.height) - visibleHeight)
+                    let collapseFadeDistance = max(1, min(Self.fadeHeight, bottomInset))
                     VStack(spacing: 0) {
                         Rectangle()
                         LinearGradient(colors: [.black, .clear], startPoint: .top, endPoint: .bottom)
                             .frame(height: min(Self.fadeHeight, visibleHeight, hiddenHeight))
                     }
                     .frame(height: visibleHeight)
+                    // The inset stays covered while the final part of the panel dissolves.
+                    .opacity(bottomInset > 0 ? min(1, proxy.size.height / collapseFadeDistance) : 1)
                 }
             }
             .contentShape(.rect)

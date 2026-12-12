@@ -43,13 +43,38 @@ struct TimelineDisclosureTouchTests {
         }
     }
 
+    @Test func `given sheet glass extending below the timeline controls when hit testing then the sheet claims it`() async throws {
+        // given
+        let glassOnly = Scenario(layout: .bottomInset(registersBackgroundDrag: false))
+        try await glassOnly.withWindow { window in
+            let point = try glassOnly.exposedGlassPoint(in: window)
+            try #require(window.hitTest(point, with: nil) === glassOnly.grid)
+        }
+        let scenario = Scenario(layout: .bottomInset(registersBackgroundDrag: true))
+
+        try await scenario.withWindow { window in
+            // when
+            let point = try scenario.exposedGlassPoint(in: window)
+            let target = try #require(window.hitTest(point, with: nil))
+
+            // then
+            #expect(target !== scenario.grid)
+        }
+    }
+
     @MainActor
     private struct Scenario {
+        enum Layout {
+            case inline
+            case bottomInset(registersBackgroundDrag: Bool)
+        }
+
         let grid = UIView()
         let control = UIControl()
+        var layout: Layout = .inline
 
         func withWindow(check: (UIWindow) throws -> Void) async throws {
-            let host = UIHostingController(rootView: Sheet(grid: grid, control: control))
+            let host = UIHostingController(rootView: content)
             let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
             let originalWindow = scene.keyWindow
             let window = UIWindow(windowScene: scene)
@@ -67,6 +92,23 @@ struct TimelineDisclosureTouchTests {
             }
             try #require(!grid.bounds.isEmpty && !control.bounds.isEmpty)
             try check(window)
+        }
+
+        func exposedGlassPoint(in window: UIWindow) throws -> CGPoint {
+            let foregroundBottom = control.convert(control.bounds, to: window).maxY
+            let point = CGPoint(x: window.bounds.minX + 24, y: foregroundBottom + 12)
+            try #require(point.y < window.bounds.maxY - window.safeAreaInsets.bottom)
+            try #require(grid.bounds.contains(window.convert(point, to: grid)))
+            return point
+        }
+
+        @ViewBuilder private var content: some View {
+            switch layout {
+            case .inline:
+                Sheet(grid: grid, control: control)
+            case .bottomInset(let registersBackgroundDrag):
+                BottomInsetSheet(grid: grid, control: control, registersBackgroundDrag: registersBackgroundDrag)
+            }
         }
     }
 
@@ -90,6 +132,42 @@ struct TimelineDisclosureTouchTests {
                     edge: .bottom, controlsExtent: 140, disclosure: $disclosure, drag: $drag
                 ))
             }
+        }
+    }
+
+    private struct BottomInsetSheet: View {
+        let grid: UIView
+        let control: UIControl
+        let registersBackgroundDrag: Bool
+        @State private var disclosure: RecordingTimelineDisclosure = .expanded
+        @GestureState private var drag: CGSize?
+
+        var body: some View {
+            ZStack {
+                NativeTarget(view: grid)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                Spacer(minLength: 0)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .overlay(alignment: .bottom) {
+                        Group {
+                            if registersBackgroundDrag {
+                                foreground.modifier(TimelineDisclosureBackgroundDrag(
+                                    edge: .bottom, controlsExtent: 140, disclosure: $disclosure, drag: $drag
+                                ))
+                            } else {
+                                foreground
+                            }
+                        }
+                    }
+                    .safeAreaPadding(.bottom, 50)
+            }
+        }
+
+        private var foreground: some View {
+            NativeTarget(view: control)
+                .frame(width: 48, height: 32)
+                .frame(maxWidth: .infinity)
+                .frame(height: 140, alignment: .bottom)
         }
     }
 

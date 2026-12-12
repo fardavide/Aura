@@ -6,7 +6,7 @@ public enum AuroraSheetEdge: Sendable {
     /// Flush with the trailing edge; rounded leading corners. Landscape rail.
     case trailing
 
-    var shape: UnevenRoundedRectangle {
+    package var shape: UnevenRoundedRectangle {
         switch self {
         case .bottom:
             UnevenRoundedRectangle(topLeadingRadius: 30, bottomLeadingRadius: 0, bottomTrailingRadius: 0, topTrailingRadius: 30, style: .continuous)
@@ -15,7 +15,7 @@ public enum AuroraSheetEdge: Sendable {
         }
     }
 
-    var flushEdge: Edge.Set {
+    package var flushEdge: Edge.Set {
         switch self {
         case .bottom: .bottom
         case .trailing: .trailing
@@ -24,7 +24,7 @@ public enum AuroraSheetEdge: Sendable {
 
     /// Where the glass background stays pinned as it grows past the content's own bounds to
     /// reach `flushEdge` — the edge *opposite* `flushEdge` (see the modifier's doc comment).
-    var backgroundAlignment: Alignment {
+    package var backgroundAlignment: Alignment {
         switch self {
         case .bottom: .top
         case .trailing: .leading

@@ -73,6 +73,28 @@ struct CameraWallTimelineLayoutTests {
         }
     }
 
+    @Test func `given the controls are nearly collapsed then they fade at the screen edge`() async throws {
+        // given
+        let visibleHeight: CGFloat = 18
+        let scenario = PartialDisclosureScenario(visibleHeight: visibleHeight)
+        try await withCamerasTab(scenario.bottomAnchoredControls) { window in
+            // when
+            let deadline = Date(timeIntervalSinceNow: 1)
+            while scenario.frame == nil, Date.now < deadline {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+            let viewport = try #require(scenario.frame)
+            let nearScreenEdge = CGPoint(x: viewport.minX + 24, y: window.bounds.maxY - 12)
+            try #require(nearScreenEdge.y > viewport.maxY + visibleHeight)
+            let image = try screenImage(in: window)
+
+            // then
+            // Beside the floating tab bar, the blended green channel reveals the retracting controls.
+            let blendedGreen = try green(at: nearScreenEdge, in: image)
+            #expect((40...235).contains(blendedGreen))
+        }
+    }
+
     @Test func `given a drag one point short of full expansion then the controls are already opaque near the lower edge`() async throws {
         // given
         let scenario = PartialDisclosureScenario(visibleHeight: 139)

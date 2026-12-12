@@ -45,13 +45,14 @@ struct TimelineDisclosureBackgroundDrag: ViewModifier {
 
     func body(content: Content) -> some View {
         content
-            .background {
+            .background(alignment: edge.backgroundAlignment) {
                 Color.clear
-                    .contentShape(.rect)
+                    .contentShape(edge.shape)
                     .gesture(TimelineDisclosurePan(
                         edge: edge, controlsExtent: controlsExtent, disclosure: $disclosure, drag: drag,
                         layoutDirection: layoutDirection
                     ))
+                    .ignoresSafeArea(.container, edges: edge.flushEdge)
             }
     }
 }
