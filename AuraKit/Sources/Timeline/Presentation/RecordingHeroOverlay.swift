@@ -23,12 +23,13 @@ struct RecordingHeroOverlay: View {
         case .loading: loading
         case .noFootage: noFootage
         case .liveUnavailable: liveUnavailable
-        case .failed:
-            if let retryLive, livePlayback != nil {
+        case .liveStreamFailed:
+            if let retryLive {
                 LivePlaybackFailureView(retry: retryLive)
             } else {
                 failed
             }
+        case .failed: failed
         }
     }
 

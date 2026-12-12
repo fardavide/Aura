@@ -1441,14 +1441,14 @@ struct RecordingPlayerViewModelTests {
             }
         }
         await sut.loadIfNeeded()
-        #expect(sut.state.slot == .failed)
+        #expect(sut.state.slot == .liveStreamFailed)
         clock.instant = at(7330)
 
         // when
         await sut.refreshOverlays()
 
         // then
-        #expect(sut.state.slot == .failed)
+        #expect(sut.state.slot == .liveStreamFailed)
         #expect(!sut.isPlaying)
         #expect(!sut.state.isPlayable)
     }
@@ -1611,7 +1611,7 @@ struct RecordingPlayerViewModelTests {
         NotificationCenter.default.post(name: AVPlayerItem.failedToPlayToEndTimeNotification, object: item)
 
         // then
-        #expect(sut.state.slot == .failed)
+        #expect(sut.state.slot == .liveStreamFailed)
         #expect(!sut.state.isPlaying)
         #expect(!sut.state.isPlayable)
     }

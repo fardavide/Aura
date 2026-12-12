@@ -30,7 +30,7 @@ struct RecordingPlayerSnapshotTests {
     @Test func `given live playback fails then the error and retry fit the video slot`() {
         // given
         let view = recordingDetailScreen(
-            state: detailState(instant: snapshotNow, isPlaying: false, slot: .failed, isLive: true, isPlayable: false),
+            state: detailState(instant: snapshotNow, isPlaying: false, slot: .liveStreamFailed, isLive: true, isPlayable: false),
             retryLive: {}
         ) { Color.black }
 

@@ -140,8 +140,13 @@ public struct RecordingPlayerView: View {
 
     private var retryLive: (() -> Void)? {
         let state = viewModel.state
-        guard state.isLive, state.slot == .liveUnavailable || state.slot == .failed else { return nil }
-        return { Task { await viewModel.goLive() } }
+        guard state.isLive else { return nil }
+        switch state.slot {
+        case .liveUnavailable, .liveStreamFailed, .failed:
+            return { Task { await viewModel.goLive() } }
+        case .footage, .loading, .noFootage:
+            return nil
+        }
     }
 
     private var actions: RecordingDetailActions {

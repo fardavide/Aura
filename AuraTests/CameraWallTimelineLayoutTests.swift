@@ -92,7 +92,7 @@ struct CameraWallTimelineLayoutTests {
         }
     }
 
-    @Test(arguments: [RecordingSlot.failed, .liveUnavailable])
+    @Test(arguments: [RecordingSlot.liveStreamFailed, .liveUnavailable])
     func `given live footage is unavailable then Retry is visible in the video area`(slot: RecordingSlot) async throws {
         let overlay = RecordingHeroOverlay(
             state: detailState(instant: snapshotNow, isPlaying: false, slot: slot, isLive: true, isPlayable: false),

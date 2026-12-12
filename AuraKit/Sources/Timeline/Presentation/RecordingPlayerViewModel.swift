@@ -132,7 +132,7 @@ public final class RecordingPlayerViewModel {
             switch livePlayback.state {
             case .loading: return .loading
             case .playing, .paused: return .footage
-            case .failed: return .failed
+            case .failed: return .liveStreamFailed
             }
         case .noFootage: return followsLiveEdge ? .liveUnavailable : .noFootage
         case .failed: return .failed

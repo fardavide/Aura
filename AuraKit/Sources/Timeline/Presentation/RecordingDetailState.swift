@@ -103,6 +103,7 @@ public enum RecordingSlot: Equatable, Sendable {
     case noFootage
     /// Neither live video nor recent recorded footage is available.
     case liveUnavailable
+    case liveStreamFailed
     case failed
 }
 
