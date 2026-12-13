@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import Testing
 
@@ -6,6 +7,7 @@ import CamerasEntities
 import SettingsDomain
 import TestDoubles
 @testable import CamerasPresentation
+@testable import CommonPlayer
 
 @MainActor
 struct CameraGridViewModelTests {
@@ -332,6 +334,66 @@ struct CameraGridViewModelTests {
 
         // then
         #expect(sut.liveCameraIds == [CameraName("backyard"), CameraName("driveway")])
+    }
+
+    @Test(arguments: [CameraName("driveway"), CameraName("garage")])
+    func `given Auto on a strong connection when a secondary stream returns from detail then the tile reuses it muted`(
+        cameraId: CameraName
+    ) async throws {
+        // given
+        let cameras = ["backyard", "driveway", "garage"].map { name in
+            Camera(name: CameraName(name), friendlyName: nil, isEnabled: true, streamNames: [name])
+        }
+        let camera = try #require(cameras.first { $0.id == cameraId })
+        let visibleCameraIds = Set(cameras.map(\.id))
+        let source = CameraStreamSource(
+            url: try #require(URL(string: "aura-test://live/\(cameraId.value).m3u8")),
+            headers: ["Authorization": "Basic YXVyYQ=="]
+        )
+        let sut = makeViewModel(repository: FakeCamerasRepository(.success(cameras)), streamSource: source)
+        await sut.load()
+        sut.selectPreviewMode(.automatic)
+        sut.updatePreviewEnvironment(visibleCameraIds: visibleCameraIds, connection: .strong)
+        for precedingCamera in cameras.prefix(while: { $0.id != cameraId }) {
+            sut.reportLivePreviewReady(for: precedingCamera.id)
+        }
+        let item = AVPlayerItem(asset: AVMutableComposition())
+        let preview = sut.mountLivePreview(
+            LivePlayerModel(
+                url: source.url,
+                headers: source.headers,
+                playbackMute: PlaybackMute(isMuted: true),
+                waitForPlayback: { try await Task.sleep(for: $0) },
+                makeItem: { _, _ in item }
+            ),
+            for: camera
+        )
+        preview.start()
+        defer { preview.stop() }
+        preview.handlePlaybackStatus(.playing, for: item)
+        sut.reportLivePreviewReady(for: cameraId)
+        let borrowed = try #require(sut.takeLivePreview(for: camera))
+        try #require(borrowed === preview)
+        try #require(borrowed.useStartedPlayback(url: source.url, headers: source.headers, mute: PlaybackMute()))
+        try #require(!borrowed.player.isMuted)
+
+        // when
+        sut.unmountLivePreview(preview, for: cameraId)
+        sut.reportLivePreviewStopped(for: cameraId)
+        sut.updatePreviewEnvironment(visibleCameraIds: [], connection: .strong)
+        sut.finishLivePreviewHandoff()
+        sut.updatePreviewEnvironment(visibleCameraIds: visibleCameraIds, connection: .strong)
+
+        // then
+        let returningSource = sut.livePreviewSource(for: camera)
+        let resumedSource = try #require(returningSource, "The returning tile needs a live source to mount its player")
+        let returned = sut.mountLivePreview(
+            LivePlayerModel(url: resumedSource.url, headers: resumedSource.headers), for: camera
+        )
+        #expect(returned === borrowed)
+        #expect(returned.player.currentItem === item)
+        #expect(returned.player.isMuted)
+        #expect(sut.previewStatus(for: camera) == .live)
     }
 
     @Test func `given Auto on a strong connection when a secondary stream starts buffering then only the lead stays live`() async {
@@ -950,7 +1012,8 @@ private func makeViewModel(
     groups: FakeCameraGroupsRepository = FakeCameraGroupsRepository([]),
     today: FakeTodayEventsRepository = FakeTodayEventsRepository(.success([])),
     storage: FakeRecordingStorageRepository = FakeRecordingStorageRepository(),
-    imageLoader: FakeCameraImageLoader = FakeCameraImageLoader()
+    imageLoader: FakeCameraImageLoader = FakeCameraImageLoader(),
+    streamSource: CameraStreamSource? = nil
 ) -> CameraGridViewModel {
     CameraGridViewModel(
         observeCameras: ObserveCameras(
@@ -965,7 +1028,7 @@ private func makeViewModel(
         getTodayEventCounts: GetTodayEventCounts(repository: today, now: { fixedNow }),
         observeRecordingStorage: ObserveRecordingStorage(repository: storage),
         imageLoader: imageLoader,
-        streamProvider: FakeCameraStreamProvider(),
+        streamProvider: FakeCameraStreamProvider(streamSource),
         observePreviewConnections: { AsyncStream { $0.finish() } }
     )
 }

@@ -11,8 +11,10 @@ even while SwiftUI removes one host and mounts the next. On return it follows th
 transition and rejoins detail if an interactive return is cancelled. Reduce Motion uses standard
 navigation with the same playback handoff.
 
-The wall takes back the stream when the matching tile can display live video again. If it cannot,
-the wall releases the stream after navigation. The wall owns cleanup for a borrowed stream, so a
+The wall takes back the stream when the matching tile can display live video again. On a strong
+connection, Auto admits an eligible returning stream immediately and restores its ready state when
+the tile takes it back. If the tile cannot display live video, the wall releases the stream after
+navigation. The wall owns cleanup for a borrowed stream, so a
 previous detail screen can be released without interrupting playback on the tile or on a later open.
 Detail uses the saved mute preference and the wall plays silently. Active Picture in Picture retains
 its existing ownership. Paused and still tiles and historical opens use their ordinary playback paths.

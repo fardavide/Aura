@@ -64,8 +64,8 @@ public final class CameraGridViewModel {
     private var previewConnection: CameraPreviewConnection = .limited
     private var failedLivePreviews: Set<CameraName> = []
     private var readyLivePreviews: Set<CameraName> = []
+    private var detailLivePreview: (camera: CameraName, player: LivePlayerModel)?
     @ObservationIgnored private var mountedLivePreviews: [CameraName: LivePlayerModel] = [:]
-    @ObservationIgnored private var detailLivePreview: (camera: CameraName, player: LivePlayerModel)?
     @ObservationIgnored private var previewReturnDeadline: Task<Void, Never>?
     private var automaticRetryAfter: ContinuousClock.Instant?
     /// The user's "Follow Activity" preference. Seeded from the observation `load()` starts; the
@@ -155,6 +155,11 @@ public final class CameraGridViewModel {
         }.map(\.id)
         if previewMode == .automatic && effectivePreviewConnection == .strong {
             var requested = readyLivePreviews.intersection(candidates)
+            // The borrowed stream is already running even if the departing wall cleared its readiness.
+            if let preview = detailLivePreview, preview.player.state == .playing,
+               !preview.player.isPictureInPictureInProgress, candidates.contains(preview.camera) {
+                requested.insert(preview.camera)
+            }
             if let next = candidates.first(where: { !requested.contains($0) }) {
                 requested.insert(next)
             }
@@ -435,9 +440,9 @@ public final class CameraGridViewModel {
            preview.player.useAsPreview(url: source.url, headers: source.headers) {
             previewReturnDeadline?.cancel()
             previewReturnDeadline = nil
+            reportLivePreviewReady(for: camera.id)
             detailLivePreview = nil
             player = preview.player
-            reportLivePreviewReady(for: camera.id)
         } else {
             player = fresh
         }

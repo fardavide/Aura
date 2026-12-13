@@ -41,6 +41,7 @@ The live-preview handoff is in review. Camera detail can open an already playing
 timeline loads, and the wall can take the same player back. On the iPhone 17 Simulator with a
 numbered test stream, the picture keeps moving while it expands from the tile into detail and
 shrinks back to the tile. The open and Back recording shows no blank frames in either transition.
+With two live cameras in Auto mode, the second tile also keeps playing after Back.
 
 ## Done
 - **Cameras 1.0.5.** Timeline panels accept drags from exposed glass and slide their controls
