@@ -12,7 +12,12 @@ public final class PlaybackMute {
     @ObservationIgnored private let players = NSHashTable<AVPlayer>.weakObjects()
     private let storage: Storage
 
-    public init() {
+    public convenience init() {
+        self.init(isMuted: false)
+    }
+
+    package init(isMuted: Bool) {
+        self.isMuted = isMuted
         storage = .local
         hasLoaded = true
     }
@@ -25,6 +30,10 @@ public final class PlaybackMute {
     public func attach(_ player: AVPlayer) {
         player.isMuted = isMuted
         players.add(player)
+    }
+
+    func detach(_ player: AVPlayer) {
+        players.remove(player)
     }
 
     public func apply(_ isMuted: Bool) {

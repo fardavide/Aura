@@ -363,7 +363,7 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
 
     @ViewBuilder private var foregroundVideo: some View {
         if let livePlayback {
-            LiveVideoSurface(model: livePlayback)
+            LiveVideoSurface(model: livePlayback, cornerRadius: Self.videoCornerRadius)
         } else {
             video
         }

@@ -29,6 +29,8 @@ package struct CameraWallTile: View {
             style: isHero ? .hero : .tile,
             previewStatus: viewModel.previewStatus(for: camera),
             liveSource: isActive ? viewModel.livePreviewSource(for: camera) : nil,
+            mountLivePreview: { viewModel.mountLivePreview($0, for: camera) },
+            unmountLivePreview: { viewModel.unmountLivePreview($0, for: camera.id) },
             onPlaybackStateChange: { state in
                 switch state {
                 case .playing: viewModel.reportLivePreviewReady(for: camera.id)
@@ -61,6 +63,8 @@ struct CameraTileView: View {
     let style: Style
     let previewStatus: CameraGridViewModel.PreviewStatus
     var liveSource: CameraStreamSource? = nil
+    var mountLivePreview: (LivePlayerModel) -> LivePlayerModel = { $0 }
+    var unmountLivePreview: (LivePlayerModel) -> Void = { $0.stop() }
     var onPlaybackStateChange: (LivePlayerModel.State) -> Void = { _ in }
 
     @State private var image: Image?
@@ -77,6 +81,9 @@ struct CameraTileView: View {
                     LivePreviewVideoView(
                         url: liveSource.url, headers: liveSource.headers,
                         isPaused: previewStatus == .paused,
+                        cornerRadius: style == .hero ? 24 : 18,
+                        mount: mountLivePreview,
+                        unmount: unmountLivePreview,
                         onPlaybackStateChange: onPlaybackStateChange
                     )
                     .id(liveSource.url)

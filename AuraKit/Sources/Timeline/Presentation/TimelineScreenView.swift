@@ -4,6 +4,7 @@ import CamerasDomain
 import CamerasEntities
 import CamerasPresentation
 import CommonDesign
+import CommonPlayer
 import TimelineDomain
 
 public struct TimelineScreenView: View {
@@ -31,6 +32,7 @@ public struct TimelineScreenView: View {
     @State private var disclosure: RecordingTimelineDisclosure
     @GestureState private var disclosureDrag: CGSize?
     @State private var openedRecording: RecordingRoute?
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
     // Pinned outside the grid's ScrollView (except over the side-by-side grid — see `showsHeader`),
     // so it needs its own measured height to
@@ -127,16 +129,13 @@ public struct TimelineScreenView: View {
             }
             .auroraHiddenNavigationBar()
             .navigationDestination(item: $openedRecording) { recording in
-                let cameras = if case .ready(let cameras, _) = viewModel.state { cameras } else { [recording.camera] }
-                RecordingPlayerView(
-                    viewModel: makeRecordingPlayerViewModel(recording.camera, recording.instant, .automatic),
-                    cameras: cameras,
-                    makeViewModel: makeRecordingPlayerViewModel,
-                    loadPreview: loadRecordingPreview,
-                    onOpenExports: onOpenExports
-                )
+                recordingDetail(for: recording)
             }
         }
+        .onChange(of: openedRecording) { _, recording in
+            if recording == nil { cameraWall.finishLivePreviewHandoff() }
+        }
+        .onDisappear { cameraWall.discardLivePreviewHandoff() }
         .task { await cameraWall.load() }
         .onChange(of: viewModel.transport.isLivePreviewPaused, initial: true) { _, isPaused in
             cameraWall.isPreviewPaused = isPaused
@@ -401,7 +400,9 @@ public struct TimelineScreenView: View {
 
     private func cameraTile(_ camera: Camera, style: PreviewTileStyle) -> some View {
         Button {
-            openRecording(camera, at: viewModel.detailStartInstant)
+            guard openedRecording == nil else { return }
+            let preview = viewModel.transport.showsLivePreviews ? cameraWall.takeLivePreview(for: camera) : nil
+            openRecording(camera, at: viewModel.detailStartInstant, livePreview: preview)
         } label: {
             if viewModel.transport.showsLivePreviews {
                 CameraWallTile(viewModel: cameraWall, camera: camera, isHero: style == .hero, isActive: isCameraWallActive)
@@ -421,9 +422,32 @@ public struct TimelineScreenView: View {
         .accessibilityLabel(camera.friendlyName ?? camera.name.value)
     }
 
-    private func openRecording(_ camera: Camera, at instant: Date) {
+    @ViewBuilder private func recordingDetail(for recording: RecordingRoute) -> some View {
+        let cameras = if case .ready(let cameras, _) = viewModel.state { cameras } else { [recording.camera] }
+        let detail = RecordingPlayerView(
+            viewModel: recording.viewModel,
+            cameras: cameras,
+            makeViewModel: makeRecordingPlayerViewModel,
+            loadPreview: loadRecordingPreview,
+            onOpenExports: onOpenExports,
+            keepsLivePreview: { cameraWall.ownsLivePreview($0, for: recording.camera.id) }
+        )
+        if let livePreview = recording.livePreview, !reduceMotion {
+            detail.liveVideoNavigation(livePreview)
+        } else {
+            detail
+        }
+    }
+
+    private func openRecording(_ camera: Camera, at instant: Date, livePreview: LivePlayerModel? = nil) {
+        guard openedRecording == nil else { return }
+        let detail = makeRecordingPlayerViewModel(camera, instant, .automatic)
+        if let livePreview { detail.prepareLivePreview(livePreview) }
+        let adoptedPreview = detail.livePlayback === livePreview ? livePreview : nil
+        if adoptedPreview == nil { cameraWall.discardLivePreviewHandoff() }
+        if !reduceMotion { adoptedPreview?.beginVideoNavigation() }
         viewModel.transport.pause()
-        openedRecording = RecordingRoute(camera: camera, instant: instant)
+        openedRecording = RecordingRoute(camera: camera, instant: instant, viewModel: detail, livePreview: adoptedPreview)
     }
 }
 
@@ -432,6 +456,17 @@ public struct TimelineScreenView: View {
 private struct RecordingRoute: Hashable {
     let camera: Camera
     let instant: Date
+    let viewModel: RecordingPlayerViewModel
+    let livePreview: LivePlayerModel?
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.camera.id == rhs.camera.id && lhs.instant == rhs.instant
+    }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(camera.id)
+        hasher.combine(instant)
+    }
 }
 
 /// Keeps one tile view model per camera alive across re-renders (so players aren't rebuilt).
