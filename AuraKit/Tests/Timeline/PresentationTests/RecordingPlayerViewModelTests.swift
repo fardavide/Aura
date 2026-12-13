@@ -170,8 +170,7 @@ struct RecordingPlayerViewModelTests {
         defer { playback.stop() }
         let still = try #require(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jf2sAAAAASUVORK5CYII="))
         playback.beginVideoNavigation(still: still, from: LivePreviewAnchor(), cornerRadius: 0, reduceMotion: true)
-        let readyLayer = AVPlayerLayer(player: playback.player)
-        try await waitForVideoLayerCondition { readyLayer.isReadyForDisplay }
+        let readyLayer = try await readyVideoLayer(for: playback)
         playback.observeFrames(in: readyLayer)
         try await waitForVideoLayerCondition { playback.hasReadyFrame }
         try #require(playback.openingStill == nil)
@@ -195,8 +194,7 @@ struct RecordingPlayerViewModelTests {
         playback.beginVideoNavigation(still: still, from: LivePreviewAnchor(), cornerRadius: 0, reduceMotion: true)
         let previous = AVPlayerLayer()
         playback.observeFrames(in: previous)
-        let replacement = AVPlayerLayer(player: playback.player)
-        try await waitForVideoLayerCondition { replacement.isReadyForDisplay }
+        let replacement = try await readyVideoLayer(for: playback)
         playback.observeFrames(in: replacement)
 
         // when
@@ -205,6 +203,17 @@ struct RecordingPlayerViewModelTests {
         // then
         #expect(!playback.hasReadyFrame)
         #expect(playback.openingStill != nil)
+    }
+
+    private func readyVideoLayer(for playback: LivePlayerModel) async throws -> AVPlayerLayer {
+        #if os(iOS)
+        // The iOS package runner has no visible video host for a decoded first frame.
+        FakeReadyPlayerLayer()
+        #else
+        let layer = AVPlayerLayer(player: playback.player)
+        try await waitForVideoLayerCondition { layer.isReadyForDisplay }
+        return layer
+        #endif
     }
 
     private func waitForVideoLayerCondition(_ condition: () -> Bool) async throws {
