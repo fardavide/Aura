@@ -185,6 +185,8 @@ public final class RecordingPlayerViewModel {
     /// the user made while it was in flight — is dropped instead of yanking the playhead back.
     private var loadGeneration = 0
     private var isRecordingPlaying = false
+    private var needsInitialLoadAfterHandoff = false
+    @ObservationIgnored private var borrowsLivePreview = false
     private(set) var livePlayback: LivePlayerModel?
     @ObservationIgnored private weak var floatingLivePlayback: LivePlayerModel?
     @ObservationIgnored private var player: AVPlayer?
@@ -242,7 +244,8 @@ public final class RecordingPlayerViewModel {
     }
 
     isolated deinit {
-        detachPlayer()
+        // The wall can already be displaying the borrowed player when this detail is released.
+        detachPlayer(stoppingLivePlayback: !borrowsLivePreview)
         speedLoad?.cancel()
         exportPollTask?.cancel()
     }
@@ -341,14 +344,24 @@ public final class RecordingPlayerViewModel {
         setPlaying(false)
     }
 
+    package func prepareLivePreview(_ preview: LivePlayerModel) {
+        guard case .loading = display, followsLiveEdge, let liveSource,
+              preview.useStartedPlayback(url: liveSource.url, headers: liveSource.headers, mute: playbackMute) else { return }
+        borrowsLivePreview = true
+        needsInitialLoadAfterHandoff = true
+        presentLivePlayback(preview)
+    }
+
     /// Loads on first appearance only, so returning to the screen doesn't restart the recording.
     public func loadIfNeeded() async {
         guard !Task.isCancelled else { return }
         if case .live = display {
             livePlayback?.start()
-            return
+            guard needsInitialLoadAfterHandoff else { return }
+        } else {
+            guard case .loading = display else { return }
         }
-        guard case .loading = display else { return }
+        needsInitialLoadAfterHandoff = false
         let target: SeekTarget
         switch startMode {
         case .automatic:
@@ -358,7 +371,7 @@ public final class RecordingPlayerViewModel {
             isRecordingPlaying = isPlaying
             target = .cameraSwitch(instant)
         }
-        if followsLiveEdge, let liveSource {
+        if followsLiveEdge, let liveSource, livePlayback == nil {
             showLive(liveSource)
         }
         async let overlays = loadOverlays(in: span)
@@ -907,6 +920,10 @@ public final class RecordingPlayerViewModel {
             if !shouldPlay { livePlayback.togglePlayPause() }
         }
         floatingLivePlayback = nil
+        presentLivePlayback(livePlayback)
+    }
+
+    private func presentLivePlayback(_ livePlayback: LivePlayerModel) {
         self.livePlayback = livePlayback
         display = .live(livePlayback.player)
         hasFootage = true
@@ -941,15 +958,16 @@ public final class RecordingPlayerViewModel {
         }
     }
 
-    private func detachPlayer() {
+    private func detachPlayer(stoppingLivePlayback: Bool = true) {
         preloader.cancel()
-        if let livePlayback {
+        if stoppingLivePlayback, let livePlayback {
             isRecordingPlaying = livePlayback.isPlaying
             if livePlayback.isPictureInPictureInProgress {
                 floatingLivePlayback = livePlayback
             }
             livePlayback.stop()
         }
+        borrowsLivePreview = false
         livePlayback = nil
         liveReadoutInstant = nil
         if let player, let timeObserver {

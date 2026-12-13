@@ -10,12 +10,15 @@ import AppKit
 public struct LiveVideoSurface: View {
     private let model: LivePlayerModel
 
-    public init(model: LivePlayerModel) {
+    private let cornerRadius: CGFloat
+
+    public init(model: LivePlayerModel, cornerRadius: CGFloat = 0) {
         self.model = model
+        self.cornerRadius = cornerRadius
     }
 
     public var body: some View {
-        LivePlayerView(model: model)
+        LivePlayerView(model: model, cornerRadius: cornerRadius)
             .id(ObjectIdentifier(model))
     }
 }
@@ -25,16 +28,17 @@ public struct LiveVideoSurface: View {
 /// `scaleEffect` scales only the video pixels; the overlay controls are siblings that never scale.
 /// PiP is wired to the layer via the shared `LivePlayerModel`.
 struct LivePlayerView {
-    enum Presentation {
+    enum Presentation: Equatable {
         case detail
         case preview
     }
 
     let model: LivePlayerModel
     var presentation: Presentation = .detail
+    var cornerRadius: CGFloat = 0
 
     @MainActor private func configure(_ layer: AVPlayerLayer) {
-        layer.player = model.player
+        if layer.player !== model.player { layer.player = model.player }
         switch presentation {
         case .detail:
             layer.videoGravity = .resizeAspect
@@ -48,23 +52,75 @@ struct LivePlayerView {
 #if os(iOS)
 extension LivePlayerView: UIViewRepresentable {
     func makeUIView(context: Context) -> PlayerLayerHostView {
-        let view = PlayerLayerHostView()
-        configure(view.playerLayer)
-        return view
+        let playerLayer = model.layerForInlinePlayback()
+        let navigation = model.isPictureInPictureInProgress ? nil : model.inlineNavigation
+        return PlayerLayerHostView(
+            playerLayer: playerLayer, presentation: presentation, cornerRadius: cornerRadius, navigation: navigation,
+            configure: { configure(playerLayer) }
+        )
     }
 
     func updateUIView(_ view: PlayerLayerHostView, context: Context) {}
 }
 
-/// A `UIView` whose backing layer *is* an `AVPlayerLayer`, so it resizes with the view for free.
+/// A separate video layer can move to the next host with its decoded frame still attached.
 final class PlayerLayerHostView: UIView {
-    override class var layerClass: AnyClass { AVPlayerLayer.self }
+    let presentation: LivePlayerView.Presentation
+    let cornerRadius: CGFloat
+    private let playerLayer: AVPlayerLayer
+    private let navigation: LiveVideoNavigation?
+    private let configure: @MainActor () -> Void
+    private var registered = false
 
-    var playerLayer: AVPlayerLayer {
-        guard let playerLayer = layer as? AVPlayerLayer else {
-            preconditionFailure("layerClass guarantees the backing layer is an AVPlayerLayer")
-        }
-        return playerLayer
+    init(
+        playerLayer: AVPlayerLayer,
+        presentation: LivePlayerView.Presentation,
+        cornerRadius: CGFloat,
+        navigation: LiveVideoNavigation?,
+        configure: @escaping @MainActor () -> Void
+    ) {
+        self.playerLayer = playerLayer
+        self.presentation = presentation
+        self.cornerRadius = cornerRadius
+        self.navigation = navigation
+        self.configure = configure
+        super.init(frame: .zero)
+    }
+
+    required init?(coder: NSCoder) {
+        preconditionFailure("PlayerLayerHostView is created in code, never from a coder")
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        registerWhenVisible()
+        guard playerLayer.superlayer === layer else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        playerLayer.frame = bounds
+        CATransaction.commit()
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        if window == nil { registered = false }
+        registerWhenVisible()
+    }
+
+    func attachVideoLayer() {
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        configure()
+        layer.addSublayer(playerLayer)
+        playerLayer.frame = bounds
+        CATransaction.commit()
+    }
+
+    private func registerWhenVisible() {
+        guard !registered, window != nil, !bounds.isEmpty else { return }
+        registered = true
+        if let navigation { navigation.mount(self) }
+        else { attachVideoLayer() }
     }
 }
 #elseif os(macOS)

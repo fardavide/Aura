@@ -37,6 +37,12 @@ New server setups now prefill HTTP/1984 for live streaming on both routes. Saved
 settings remain unchanged, and each port remains editable independently. The user
 confirmed that entering 1984 restored playback after updating to 0.8.0.
 
+The live-preview handoff is in review. Camera detail can open an already playing feed while the
+timeline loads, and the wall can take the same player back. On the iPhone 17 Simulator with a
+numbered test stream, the picture keeps moving while it expands from the tile into detail and
+shrinks back to the tile. The open and Back recording shows no blank frames in either transition.
+With two live cameras in Auto mode, the second tile also keeps playing after Back.
+
 ## Done
 - **Cameras 1.0.5.** Timeline panels accept drags from exposed glass and slide their controls
   behind the bottom system bars. Live detail zoom blurs the video outside the resting card.

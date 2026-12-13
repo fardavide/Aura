@@ -6,6 +6,9 @@ public struct LivePreviewVideoView: View {
     @State private var hasStarted = false
     @State private var holdsFrame = false
     private let isPaused: Bool
+    private let cornerRadius: CGFloat
+    private let mount: (LivePlayerModel) -> LivePlayerModel
+    private let unmount: (LivePlayerModel) -> Void
     private let onPlaybackStateChange: (LivePlayerModel.State) -> Void
 
     public init(
@@ -14,15 +17,34 @@ public struct LivePreviewVideoView: View {
         isPaused: Bool = false,
         onPlaybackStateChange: @escaping (LivePlayerModel.State) -> Void
     ) {
-        _model = State(initialValue: LivePlayerModel(url: url, headers: headers))
+        self.init(
+            url: url, headers: headers, isPaused: isPaused,
+            mount: { $0 }, unmount: { $0.stop() }, onPlaybackStateChange: onPlaybackStateChange
+        )
+    }
+
+    package init(
+        url: URL,
+        headers: [String: String],
+        isPaused: Bool = false,
+        cornerRadius: CGFloat = 0,
+        mount: @escaping (LivePlayerModel) -> LivePlayerModel,
+        unmount: @escaping (LivePlayerModel) -> Void,
+        onPlaybackStateChange: @escaping (LivePlayerModel.State) -> Void
+    ) {
+        _model = State(initialValue: LivePlayerModel(url: url, headers: headers, playbackMute: PlaybackMute(isMuted: true)))
         self.isPaused = isPaused
+        self.cornerRadius = cornerRadius
+        self.mount = mount
+        self.unmount = unmount
         self.onPlaybackStateChange = onPlaybackStateChange
     }
 
     public var body: some View {
         ZStack {
-            if !isPaused || hasStarted {
-                LivePlayerView(model: model, presentation: .preview)
+            if hasStarted {
+                LivePlayerView(model: model, presentation: .preview, cornerRadius: cornerRadius)
+                    .id(ObjectIdentifier(model))
                     .opacity(model.state == .playing || (holdsFrame && model.state == .paused) ? 1 : 0)
             }
         }
@@ -32,7 +54,7 @@ public struct LivePreviewVideoView: View {
         .onChange(of: isPaused) { applyPlaybackIntent() }
         .onDisappear {
             guard hasStarted else { return }
-            model.stop()
+            unmount(model)
             hasStarted = false
             holdsFrame = false
             onPlaybackStateChange(.paused)
@@ -61,7 +83,7 @@ public struct LivePreviewVideoView: View {
             // A paused HLS item can age out of the server's live window.
             if !model.isPlaying { model.retry() }
         } else {
-            if !model.isMuted { model.toggleMute() }
+            model = mount(model)
             model.start()
             hasStarted = true
         }

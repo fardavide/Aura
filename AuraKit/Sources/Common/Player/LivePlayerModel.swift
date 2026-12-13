@@ -42,7 +42,11 @@ public final class LivePlayerModel {
     }()
     @ObservationIgnored private let url: URL
     @ObservationIgnored private let headers: [String: String]
-    @ObservationIgnored private let playbackMute: PlaybackMute
+    @ObservationIgnored private lazy var videoLayer = AVPlayerLayer(player: player)
+    #if os(iOS)
+    @ObservationIgnored lazy var inlineNavigation = LiveVideoNavigation(layer: videoLayer)
+    #endif
+    private var playbackMute: PlaybackMute
     @ObservationIgnored private let waitForPlayback: @MainActor (Duration) async throws -> Void
     @ObservationIgnored private let makeItem: @MainActor (URL, [String: String]) -> AVPlayerItem
     @ObservationIgnored private(set) var playbackDeadline: Task<Void, Never>?
@@ -132,6 +136,9 @@ public final class LivePlayerModel {
     }
 
     private func stopPlayback() {
+        #if os(iOS)
+        inlineNavigation.cancel()
+        #endif
         stopWhenPictureInPictureEnds = false
         didStart = false
         didEnterBackground = false
@@ -186,6 +193,9 @@ public final class LivePlayerModel {
     /// layouts, but replacing the source of a floating session can end that session.
     public func attach(playerLayer: AVPlayerLayer) {
         inlinePlayerLayer = playerLayer
+        #if os(iOS)
+        pictureInPictureController?.canStartPictureInPictureAutomaticallyFromInline = true
+        #endif
         guard !isPictureInPictureInProgress, self.playerLayer !== playerLayer else { return }
         if let pictureInPictureController {
             pictureInPictureController.contentSource = AVPictureInPictureController.ContentSource(playerLayer: playerLayer)
@@ -213,6 +223,20 @@ public final class LivePlayerModel {
         }
     }
 
+    func layerForInlinePlayback() -> AVPlayerLayer {
+        // A floating window keeps its source. A new inline host can show the same player
+        // independently until Picture-in-Picture returns to that host.
+        if isPictureInPictureInProgress { return AVPlayerLayer(player: player) }
+        return videoLayer
+    }
+
+    package func beginVideoNavigation() {
+        #if os(iOS)
+        guard state == .playing, !isPictureInPictureInProgress else { return }
+        inlineNavigation.beginOpening()
+        #endif
+    }
+
     public func togglePlayPause() {
         isPlaying.toggle()
         if !isPlaying {
@@ -231,6 +255,23 @@ public final class LivePlayerModel {
 
     public func toggleMute() {
         playbackMute.toggle()
+    }
+
+    package func useStartedPlayback(url: URL, headers: [String: String], mute: PlaybackMute) -> Bool {
+        guard didStart, state != .failed, self.url == url, self.headers == headers else { return false }
+        playbackMute.detach(player)
+        playbackMute = mute
+        mute.attach(player)
+        return true
+    }
+
+    package func useAsPreview(url: URL, headers: [String: String]) -> Bool {
+        guard state == .playing, !isPictureInPictureInProgress,
+              useStartedPlayback(url: url, headers: headers, mute: PlaybackMute(isMuted: true)) else { return false }
+        #if os(iOS)
+        pictureInPictureController?.canStartPictureInPictureAutomaticallyFromInline = false
+        #endif
+        return true
     }
 
     public func retry() {

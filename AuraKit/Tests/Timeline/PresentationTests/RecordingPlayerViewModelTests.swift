@@ -117,6 +117,71 @@ struct RecordingPlayerViewModelTests {
         #expect(sut.hasFootage)
     }
 
+    @Test func `given a started preview when loading at the live edge then detail keeps its player item`() async throws {
+        // given
+        let fixture = try #require(Bundle.module.url(forResource: "recording", withExtension: "mp4", subdirectory: "Fixtures"))
+        let source = CameraStreamSource(url: fixture, headers: ["Authorization": "token"])
+        let sut = makeViewModel(segments: [], startingAt: now, liveSource: source)
+        let preview = LivePlayerModel(url: source.url, headers: source.headers)
+        preview.start()
+        defer { preview.stop() }
+        let previewPlayer = preview.player
+        let previewItem = try #require(previewPlayer.currentItem)
+
+        // when
+        sut.prepareLivePreview(preview)
+        await sut.loadIfNeeded()
+
+        // then
+        guard case let .live(player) = sut.display else {
+            Issue.record("Expected the live player")
+            return
+        }
+        #expect(player === previewPlayer)
+        #expect(player.currentItem === previewItem)
+    }
+
+    @Test func `given a started preview when preparing live detail then its player is exposed before any recordings request`() throws {
+        // given
+        let fixture = try #require(Bundle.module.url(forResource: "recording", withExtension: "mp4", subdirectory: "Fixtures"))
+        let source = CameraStreamSource(url: fixture, headers: ["Authorization": "token"])
+        let recordings = FakeCameraRecordingsRepository(.success([]))
+        let sut = makeViewModel(repository: recordings, startingAt: now, liveSource: source)
+        let preview = LivePlayerModel(url: source.url, headers: source.headers)
+        preview.start()
+        defer { preview.stop() }
+
+        // when
+        sut.prepareLivePreview(preview)
+
+        // then
+        #expect(recordings.fetchCount == 0)
+        guard case let .live(player) = sut.display else {
+            Issue.record("Expected live playback before loading recording metadata")
+            return
+        }
+        #expect(player === preview.player)
+    }
+
+    @Test func `given a borrowed live preview when detail is released then the preview keeps its player item`() throws {
+        // given
+        let fixture = try #require(Bundle.module.url(forResource: "recording", withExtension: "mp4", subdirectory: "Fixtures"))
+        let source = CameraStreamSource(url: fixture, headers: [:])
+        let preview = LivePlayerModel(url: source.url, headers: source.headers)
+        preview.start()
+        defer { preview.stop() }
+        let item = try #require(preview.player.currentItem)
+        var detail: RecordingPlayerViewModel? = makeViewModel(segments: [], startingAt: now, liveSource: source)
+        detail?.prepareLivePreview(preview)
+        #expect(detail?.livePlayback === preview)
+
+        // when
+        detail = nil
+
+        // then
+        #expect(preview.player.currentItem === item)
+    }
+
     @Test func `given no live source when opening at live then it shows the latest recording`() async {
         // given
         let sut = makeViewModel(segments: footage(from: 7200, to: 7250), startingAt: now)

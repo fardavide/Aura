@@ -3,6 +3,7 @@ import Observation
 
 import CamerasDomain
 import CamerasEntities
+import CommonPlayer
 import SettingsDomain
 
 @Observable
@@ -63,6 +64,9 @@ public final class CameraGridViewModel {
     private var previewConnection: CameraPreviewConnection = .limited
     private var failedLivePreviews: Set<CameraName> = []
     private var readyLivePreviews: Set<CameraName> = []
+    private var detailLivePreview: (camera: CameraName, player: LivePlayerModel)?
+    @ObservationIgnored private var mountedLivePreviews: [CameraName: LivePlayerModel] = [:]
+    @ObservationIgnored private var previewReturnDeadline: Task<Void, Never>?
     private var automaticRetryAfter: ContinuousClock.Instant?
     /// The user's "Follow Activity" preference. Seeded from the observation `load()` starts; the
     /// shipped default until it arrives, so the first frame matches the first frame of an install
@@ -96,6 +100,8 @@ public final class CameraGridViewModel {
     }
 
     isolated deinit {
+        previewReturnDeadline?.cancel()
+        detailLivePreview?.player.stop()
         observation?.cancel()
         groupsObservation?.cancel()
         storageObservation?.cancel()
@@ -149,6 +155,11 @@ public final class CameraGridViewModel {
         }.map(\.id)
         if previewMode == .automatic && effectivePreviewConnection == .strong {
             var requested = readyLivePreviews.intersection(candidates)
+            // The borrowed stream is already running even if the departing wall cleared its readiness.
+            if let preview = detailLivePreview, preview.player.state == .playing,
+               !preview.player.isPictureInPictureInProgress, candidates.contains(preview.camera) {
+                requested.insert(preview.camera)
+            }
             if let next = candidates.first(where: { !requested.contains($0) }) {
                 requested.insert(next)
             }
@@ -386,6 +397,62 @@ public final class CameraGridViewModel {
     func livePreviewSource(for camera: Camera) -> CameraStreamSource? {
         guard liveCameraIds.contains(camera.id) else { return nil }
         return streamProvider.streamSource(for: camera)
+    }
+
+    package func takeLivePreview(for camera: Camera) -> LivePlayerModel? {
+        discardLivePreviewHandoff()
+        guard !isPreviewPaused, livePreviewSource(for: camera) != nil,
+              let player = mountedLivePreviews[camera.id], player.state == .playing else { return nil }
+        detailLivePreview = (camera.id, player)
+        return player
+    }
+
+    package func finishLivePreviewHandoff() {
+        guard let preview = detailLivePreview, !isPreviewPaused, preview.player.state == .playing,
+              !preview.player.isPictureInPictureInProgress else {
+            discardLivePreviewHandoff()
+            return
+        }
+        // The returning wall can mount after navigation finishes. Release the player if its
+        // camera is now offscreen or the wall's current preview policy uses a still.
+        previewReturnDeadline?.cancel()
+        previewReturnDeadline = Task { [weak self] in
+            do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            self?.discardLivePreviewHandoff()
+        }
+    }
+
+    package func discardLivePreviewHandoff() {
+        previewReturnDeadline?.cancel()
+        previewReturnDeadline = nil
+        detailLivePreview?.player.stop()
+        detailLivePreview = nil
+    }
+
+    package func ownsLivePreview(_ player: LivePlayerModel, for camera: CameraName) -> Bool {
+        detailLivePreview?.player === player || mountedLivePreviews[camera] === player
+    }
+
+    func mountLivePreview(_ fresh: LivePlayerModel, for camera: Camera) -> LivePlayerModel {
+        let player: LivePlayerModel
+        if let preview = detailLivePreview, preview.camera == camera.id,
+           let source = livePreviewSource(for: camera),
+           preview.player.useAsPreview(url: source.url, headers: source.headers) {
+            previewReturnDeadline?.cancel()
+            previewReturnDeadline = nil
+            reportLivePreviewReady(for: camera.id)
+            detailLivePreview = nil
+            player = preview.player
+        } else {
+            player = fresh
+        }
+        mountedLivePreviews[camera.id] = player
+        return player
+    }
+
+    func unmountLivePreview(_ player: LivePlayerModel, for camera: CameraName) {
+        if mountedLivePreviews[camera] === player { mountedLivePreviews[camera] = nil }
+        if detailLivePreview?.player !== player { player.stop() }
     }
 
     private func pollActivity() async {
