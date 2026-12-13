@@ -141,6 +141,33 @@ struct RecordingPlayerViewModelTests {
         #expect(player.currentItem === previewItem)
     }
 
+    @Test func `given a paused wall with a playing preview when opening at live then detail pauses the same item`() async throws {
+        // given
+        let fixture = try #require(Bundle.module.url(forResource: "recording", withExtension: "mp4", subdirectory: "Fixtures"))
+        let source = CameraStreamSource(url: fixture, headers: [:])
+        let sut = makeViewModel(segments: [], startingAt: now, liveSource: source)
+        let preview = LivePlayerModel(url: source.url, headers: source.headers)
+        preview.start()
+        defer { preview.stop() }
+        let previewItem = try #require(preview.player.currentItem)
+        try #require(preview.isPlaying)
+
+        // when
+        sut.prepareLivePreview(preview, isPaused: true)
+        let isPlayingBeforeLoad = sut.isPlaying
+        await sut.loadIfNeeded()
+
+        // then
+        guard case let .live(player) = sut.display else {
+            Issue.record("Expected the borrowed live player")
+            return
+        }
+        #expect(player.currentItem === previewItem)
+        #expect(!isPlayingBeforeLoad)
+        #expect(!sut.isPlaying)
+        #expect(player.rate == 0)
+    }
+
     @Test func `given a started preview when preparing live detail then its player is exposed before any recordings request`() throws {
         // given
         let fixture = try #require(Bundle.module.url(forResource: "recording", withExtension: "mp4", subdirectory: "Fixtures"))
@@ -193,6 +220,25 @@ struct RecordingPlayerViewModelTests {
         #expect(sut.state.isLive)
         #expect(sut.state.slot == .footage)
         #expect(sut.instant == at(7249.5))
+    }
+
+    @Test func `given a paused tile without a live source when opening at live then the latest recording stays paused`() async {
+        // given
+        let sut = makeViewModel(segments: footage(from: 7200, to: 7250), startingAt: now)
+
+        // when
+        sut.prepareLivePreview(nil, isPaused: true)
+        await sut.loadIfNeeded()
+
+        // then
+        #expect(sut.hasFootage)
+        #expect(sut.instant == at(7249.5))
+        guard case let .ready(player) = sut.display else {
+            Issue.record("Expected the latest recording player")
+            return
+        }
+        #expect(!sut.isPlaying)
+        #expect(player.rate == 0)
     }
 
     @Test func `given an empty new hour and no live source when opening at live then the previous hour supplies the picture`() async {

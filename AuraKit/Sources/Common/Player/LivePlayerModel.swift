@@ -31,6 +31,7 @@ public final class LivePlayerModel {
 
     public private(set) var state: State = .loading
     public private(set) var isPlaying: Bool
+    package private(set) var hasReadyFrame = false
     public var isMuted: Bool { playbackMute.isMuted }
     public private(set) var isPictureInPictureActive: Bool
     public private(set) var isPictureInPicturePossible: Bool
@@ -52,6 +53,8 @@ public final class LivePlayerModel {
     @ObservationIgnored private(set) var playbackDeadline: Task<Void, Never>?
     @ObservationIgnored private var playbackObservation: NSKeyValueObservation?
     @ObservationIgnored private var itemStatusObservation: NSKeyValueObservation?
+    @ObservationIgnored private weak var frameLayer: AVPlayerLayer?
+    @ObservationIgnored private var frameObservation: NSKeyValueObservation?
     @ObservationIgnored private var didStart = false
     @ObservationIgnored private var didEnterBackground = false
     @ObservationIgnored private var isAudioInterrupted = false
@@ -228,6 +231,18 @@ public final class LivePlayerModel {
         // independently until Picture-in-Picture returns to that host.
         if isPictureInPictureInProgress { return AVPlayerLayer(player: player) }
         return videoLayer
+    }
+
+    func observeFrames(in layer: AVPlayerLayer) {
+        guard frameLayer !== layer else { return }
+        frameLayer = layer
+        let layerId = ObjectIdentifier(layer)
+        frameObservation = layer.observe(\.isReadyForDisplay, options: [.initial, .new]) { [weak self] _, _ in
+            Task { @MainActor in
+                guard let self, let currentLayer = self.frameLayer, ObjectIdentifier(currentLayer) == layerId else { return }
+                self.hasReadyFrame = currentLayer.isReadyForDisplay
+            }
+        }
     }
 
     package func beginVideoNavigation(still: Data?, from anchor: LivePreviewAnchor, cornerRadius: CGFloat) -> Bool {

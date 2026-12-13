@@ -384,7 +384,9 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
     /// The card — picture, letterbox, rim and glow — is drawn only while there is a picture in it.
     /// Hidden, not removed: the zoom container stays in the tree so its transform survives a gap.
     private var pictureOpacity: Double {
-        state.slot == .footage || (state.slot == .loading && livePlayback != nil && openingStill != nil) ? 1 : 0
+        if state.slot == .footage { return 1 }
+        if state.slot == .loading, let livePlayback, livePlayback.hasReadyFrame || openingStill != nil { return 1 }
+        return 0
     }
 
     /// One crossfade for the card and the message, both directions; cut under Reduce Motion.

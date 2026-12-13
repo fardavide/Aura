@@ -461,10 +461,11 @@ public struct TimelineScreenView: View {
         if liveTile?.player !== detail.livePlayback { cameraWall.discardLivePreviewHandoff() }
         var openingStill: Image?
         if let liveTile, let playback = detail.livePlayback {
+            let hasBorrowedFrame = liveTile.player === playback && playback.hasReadyFrame && playback.state != .loading
             let movesVideo = !reduceMotion && playback.beginVideoNavigation(
                 still: liveTile.still, from: liveTile.anchor, cornerRadius: liveTile.cornerRadius
             )
-            if !movesVideo { openingStill = liveTile.still.flatMap(platformImage(from:)) }
+            if !movesVideo, !hasBorrowedFrame { openingStill = liveTile.still.flatMap(platformImage(from:)) }
         }
         viewModel.transport.pause()
         openedRecording = RecordingRoute(

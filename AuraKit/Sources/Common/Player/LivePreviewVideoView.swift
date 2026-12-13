@@ -4,7 +4,6 @@ import SwiftUI
 public struct LivePreviewVideoView: View {
     @State private var model: LivePlayerModel
     @State private var hasStarted = false
-    @State private var holdsFrame = false
     private let isPaused: Bool
     private let cornerRadius: CGFloat
     private let mount: (LivePlayerModel) -> LivePlayerModel
@@ -46,7 +45,7 @@ public struct LivePreviewVideoView: View {
     public var body: some View {
         ZStack {
             if hasStarted {
-                let showsVideo = model.state == .playing || (holdsFrame && model.state == .paused)
+                let showsVideo = model.hasReadyFrame && (model.state == .playing || model.state == .paused)
                 LivePlayerView(model: model, presentation: .preview, cornerRadius: cornerRadius, showsPicture: showsVideo)
                     .id(ObjectIdentifier(model))
                     .opacity(showsVideo ? 1 : 0)
@@ -60,7 +59,6 @@ public struct LivePreviewVideoView: View {
             guard hasStarted else { return }
             unmount(model)
             hasStarted = false
-            holdsFrame = false
             onPlaybackStateChange(.paused)
         }
         .task(id: model.state) {
@@ -81,12 +79,10 @@ public struct LivePreviewVideoView: View {
                 model = returned
                 hasStarted = true
             }
-            holdsFrame = model.state == .playing || model.state == .paused
             if hasStarted && model.isPlaying { model.togglePlayPause() }
             return
         }
 
-        holdsFrame = false
         if hasStarted {
             // A paused HLS item can age out of the server's live window.
             if !model.isPlaying { model.retry() }

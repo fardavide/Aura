@@ -14,7 +14,6 @@ public struct LiveVideoSurface: View {
     private let cornerRadius: CGFloat
     private let openingStill: Image?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var hasDisplayedVideo = false
 
     public init(model: LivePlayerModel, cornerRadius: CGFloat = 0, openingStill: Image? = nil) {
         self.model = model
@@ -23,13 +22,8 @@ public struct LiveVideoSurface: View {
     }
 
     public var body: some View {
-        let showsStill = openingStill != nil && (!hasDisplayedVideo || model.isMovingOpeningStill)
-        let onFirstFrame: (@MainActor @Sendable () -> Void)? = if openingStill == nil {
-            nil
-        } else {
-            { @MainActor in hasDisplayedVideo = true }
-        }
-        LivePlayerView(model: model, cornerRadius: cornerRadius, onFirstFrame: onFirstFrame)
+        let showsStill = openingStill != nil && (!model.hasReadyFrame || model.isMovingOpeningStill)
+        LivePlayerView(model: model, cornerRadius: cornerRadius, showsPicture: model.hasReadyFrame && !showsStill)
             .id(ObjectIdentifier(model))
             .overlay {
                 if showsStill, let openingStill {
@@ -60,15 +54,6 @@ struct LivePlayerView {
     var presentation: Presentation = .detail
     var cornerRadius: CGFloat = 0
     var showsPicture = true
-    var onFirstFrame: (@MainActor @Sendable () -> Void)?
-
-    @MainActor private func observeFirstFrame(in layer: AVPlayerLayer) -> NSKeyValueObservation? {
-        guard let onFirstFrame else { return nil }
-        return layer.observe(\.isReadyForDisplay, options: [.initial, .new]) { _, change in
-            guard change.newValue == true else { return }
-            Task { @MainActor in onFirstFrame() }
-        }
-    }
 
     @MainActor private func configure(_ layer: AVPlayerLayer) {
         if layer.player !== model.player { layer.player = model.player }
@@ -92,7 +77,7 @@ extension LivePlayerView: UIViewRepresentable {
             configure: { configure(playerLayer) }
         )
         view.showsPicture = showsPicture
-        view.firstFrameObservation = observeFirstFrame(in: playerLayer)
+        model.observeFrames(in: playerLayer)
         return view
     }
 
@@ -104,7 +89,6 @@ final class PlayerLayerHostView: UIView {
     let presentation: LivePlayerView.Presentation
     let cornerRadius: CGFloat
     var showsPicture = true
-    var firstFrameObservation: NSKeyValueObservation?
     private let playerLayer: AVPlayerLayer
     private let navigation: LiveVideoNavigation?
     private let configure: @MainActor () -> Void
@@ -166,7 +150,7 @@ extension LivePlayerView: NSViewRepresentable {
     func makeNSView(context: Context) -> PlayerLayerHostView {
         let view = PlayerLayerHostView()
         configure(view.playerLayer)
-        view.firstFrameObservation = observeFirstFrame(in: view.playerLayer)
+        model.observeFrames(in: view.playerLayer)
         return view
     }
 
@@ -176,7 +160,6 @@ extension LivePlayerView: NSViewRepresentable {
 /// An `NSView` whose backing layer is an `AVPlayerLayer` (via `makeBackingLayer`), so it resizes
 /// with the view for free — the AppKit mirror of iOS's `layerClass` override.
 final class PlayerLayerHostView: NSView {
-    var firstFrameObservation: NSKeyValueObservation?
     var playerLayer: AVPlayerLayer {
         guard let playerLayer = layer as? AVPlayerLayer else {
             preconditionFailure("the backing layer is an AVPlayerLayer")

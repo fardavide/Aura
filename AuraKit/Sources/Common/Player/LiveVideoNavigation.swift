@@ -58,12 +58,12 @@ final class LiveVideoNavigation {
         flight.coordinator = coordinator
     }
 
-    func beginClosing(with coordinator: any UIViewControllerTransitionCoordinator, showsVideo: Bool) {
+    func beginClosing(with coordinator: any UIViewControllerTransitionCoordinator) {
         guard let host, host.presentation == .detail, let previewPlacement,
               let window = host.window, window.bounds == previewPlacement.windowBounds else { return }
 
         let moving: Flight?
-        if showsVideo, let video = liftVideo(from: host) {
+        if let video = liftVideo(from: host) {
             moving = video
         } else if let openingImage, let placement = Placement(view: host, cornerRadius: host.cornerRadius) {
             moving = lift(from: host, in: window, placement: placement, presentation: .detail, still: openingImage)
@@ -311,7 +311,7 @@ private struct LiveVideoNavigationObserver: UIViewControllerRepresentable {
                   let leaving = coordinator.viewController(forKey: .from),
                   let arriving = coordinator.viewController(forKey: .to),
                   leaving.isMovingFromParent || arriving === navigationController?.viewControllers.first else { return }
-            playback.inlineNavigation.beginClosing(with: coordinator, showsVideo: playback.state != .loading)
+            playback.inlineNavigation.beginClosing(with: coordinator)
         }
     }
 }
