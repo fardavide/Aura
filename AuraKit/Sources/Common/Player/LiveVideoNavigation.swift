@@ -98,8 +98,14 @@ final class LiveVideoNavigation {
     }
 
     func cancel() {
+        openingImage = nil
+        previewPlacement = nil
         guard let flight else { return }
         dock(flight, in: flight.destination ?? flight.origin)
+    }
+
+    func discardOpeningStill() {
+        openingImage = nil
     }
 
     private func liftVideo(from source: PlayerLayerHostView) -> Flight? {

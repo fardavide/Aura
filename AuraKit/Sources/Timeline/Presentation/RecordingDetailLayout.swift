@@ -39,7 +39,6 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
     private let actions: RecordingDetailActions
     private let filmstrip: RecordingFilmstripStore
     private let livePlayback: LivePlayerModel?
-    private let openingStill: Image?
     private let retryLive: (() -> Void)?
     private let railHeader: RailHeader
     private let video: Video
@@ -70,7 +69,6 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
         actions: RecordingDetailActions,
         filmstrip: RecordingFilmstripStore,
         livePlayback: LivePlayerModel? = nil,
-        openingStill: Image? = nil,
         retryLive: (() -> Void)? = nil,
         startsWithTimelineExpanded: Bool = true,
         railHeader: RailHeader = EmptyView(),
@@ -80,7 +78,6 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
         self.actions = actions
         self.filmstrip = filmstrip
         self.livePlayback = livePlayback
-        self.openingStill = openingStill
         self.retryLive = retryLive
         _disclosure = State(initialValue: startsWithTimelineExpanded ? .expanded : .collapsed)
         self.railHeader = railHeader
@@ -366,7 +363,7 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
 
     @ViewBuilder private var foregroundVideo: some View {
         if let livePlayback {
-            LiveVideoSurface(model: livePlayback, cornerRadius: Self.videoCornerRadius, openingStill: openingStill)
+            LiveVideoSurface(model: livePlayback, cornerRadius: Self.videoCornerRadius)
         } else {
             video
         }
@@ -385,7 +382,7 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
     /// Hidden, not removed: the zoom container stays in the tree so its transform survives a gap.
     private var pictureOpacity: Double {
         if state.slot == .footage { return 1 }
-        if state.slot == .loading, let livePlayback, livePlayback.hasReadyFrame || openingStill != nil { return 1 }
+        if state.slot == .loading, let livePlayback, livePlayback.hasReadyFrame || livePlayback.openingStill != nil { return 1 }
         return 0
     }
 

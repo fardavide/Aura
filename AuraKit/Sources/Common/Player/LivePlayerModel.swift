@@ -32,6 +32,7 @@ public final class LivePlayerModel {
     public private(set) var state: State = .loading
     public private(set) var isPlaying: Bool
     package private(set) var hasReadyFrame = false
+    package private(set) var openingStill: Image?
     public var isMuted: Bool { playbackMute.isMuted }
     public private(set) var isPictureInPictureActive: Bool
     public private(set) var isPictureInPicturePossible: Bool
@@ -142,6 +143,7 @@ public final class LivePlayerModel {
         #if os(iOS)
         inlineNavigation.cancel()
         #endif
+        openingStill = nil
         stopWhenPictureInPictureEnds = false
         didStart = false
         didEnterBackground = false
@@ -238,20 +240,31 @@ public final class LivePlayerModel {
         frameLayer = layer
         let layerId = ObjectIdentifier(layer)
         frameObservation = layer.observe(\.isReadyForDisplay, options: [.initial, .new]) { [weak self] _, _ in
-            Task { @MainActor in
-                guard let self, let currentLayer = self.frameLayer, ObjectIdentifier(currentLayer) == layerId else { return }
-                self.hasReadyFrame = currentLayer.isReadyForDisplay
-            }
+            Task { @MainActor in self?.refreshFrameReadiness(from: layerId) }
         }
     }
 
-    package func beginVideoNavigation(still: Data?, from anchor: LivePreviewAnchor, cornerRadius: CGFloat) -> Bool {
+    func refreshFrameReadiness(from layerId: ObjectIdentifier) {
+        guard let frameLayer, ObjectIdentifier(frameLayer) == layerId else { return }
+        hasReadyFrame = frameLayer.isReadyForDisplay
+        if hasReadyFrame, openingStill != nil {
+            openingStill = nil
+            #if os(iOS)
+            inlineNavigation.discardOpeningStill()
+            #endif
+        }
+    }
+
+    package func beginVideoNavigation(still: Data?, from anchor: LivePreviewAnchor, cornerRadius: CGFloat, reduceMotion: Bool) {
+        if !hasReadyFrame { openingStill = still.flatMap(platformImage(from:)) }
         #if os(iOS)
-        guard !isPictureInPictureInProgress else { return false }
-        if state != .loading, inlineNavigation.beginOpening() { return true }
-        if let still { inlineNavigation.beginOpening(still: still, from: anchor, cornerRadius: cornerRadius) }
+        guard !reduceMotion, !isPictureInPictureInProgress else { return }
+        if state != .loading, inlineNavigation.beginOpening() { return }
+        if let still {
+            inlineNavigation.beginOpening(still: still, from: anchor, cornerRadius: cornerRadius)
+            if hasReadyFrame { inlineNavigation.discardOpeningStill() }
+        }
         #endif
-        return false
     }
 
     var isMovingOpeningStill: Bool {

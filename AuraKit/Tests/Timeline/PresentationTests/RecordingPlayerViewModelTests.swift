@@ -141,6 +141,81 @@ struct RecordingPlayerViewModelTests {
         #expect(player.currentItem === previewItem)
     }
 
+    @Test func `given an opening still when seeking to history and returning to live then the new stream has no still`() async throws {
+        // given
+        let fixture = try #require(Bundle.module.url(forResource: "recording", withExtension: "mp4", subdirectory: "Fixtures"))
+        let source = CameraStreamSource(url: fixture, headers: [:])
+        let sut = makeViewModel(segments: fullHour(from: 3600), startingAt: now, liveSource: source)
+        sut.prepareLivePreview(nil)
+        let opening = try #require(sut.livePlayback)
+        let still = try #require(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jf2sAAAAASUVORK5CYII="))
+        opening.beginVideoNavigation(still: still, from: LivePreviewAnchor(), cornerRadius: 0, reduceMotion: true)
+        try #require(opening.openingStill != nil)
+
+        // when
+        await sut.seek(to: at(5000))
+        await sut.goLive()
+
+        // then
+        let returned = try #require(sut.livePlayback)
+        #expect(returned !== opening)
+        #expect(returned.openingStill == nil)
+    }
+
+    @Test func `given a layer displaying video when it is replaced then the consumed opening still cannot return`() async throws {
+        // given
+        let fixture = try #require(Bundle.module.url(forResource: "recording", withExtension: "mp4", subdirectory: "Fixtures"))
+        let playback = LivePlayerModel(url: fixture, headers: [:])
+        playback.start()
+        defer { playback.stop() }
+        let still = try #require(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jf2sAAAAASUVORK5CYII="))
+        playback.beginVideoNavigation(still: still, from: LivePreviewAnchor(), cornerRadius: 0, reduceMotion: true)
+        let readyLayer = AVPlayerLayer(player: playback.player)
+        try await waitForVideoLayerCondition { readyLayer.isReadyForDisplay }
+        playback.observeFrames(in: readyLayer)
+        try await waitForVideoLayerCondition { playback.hasReadyFrame }
+        try #require(playback.openingStill == nil)
+
+        // when
+        let replacement = AVPlayerLayer()
+        playback.observeFrames(in: replacement)
+        try await waitForVideoLayerCondition { !playback.hasReadyFrame }
+
+        // then
+        #expect(playback.openingStill == nil)
+    }
+
+    @Test func `given a replacement layer with a frame when the previous layer calls back then it cannot consume the still`() async throws {
+        // given
+        let fixture = try #require(Bundle.module.url(forResource: "recording", withExtension: "mp4", subdirectory: "Fixtures"))
+        let playback = LivePlayerModel(url: fixture, headers: [:])
+        playback.start()
+        defer { playback.stop() }
+        let still = try #require(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jf2sAAAAASUVORK5CYII="))
+        playback.beginVideoNavigation(still: still, from: LivePreviewAnchor(), cornerRadius: 0, reduceMotion: true)
+        let previous = AVPlayerLayer()
+        playback.observeFrames(in: previous)
+        let replacement = AVPlayerLayer(player: playback.player)
+        try await waitForVideoLayerCondition { replacement.isReadyForDisplay }
+        playback.observeFrames(in: replacement)
+
+        // when
+        playback.refreshFrameReadiness(from: ObjectIdentifier(previous))
+
+        // then
+        #expect(!playback.hasReadyFrame)
+        #expect(playback.openingStill != nil)
+    }
+
+    private func waitForVideoLayerCondition(_ condition: () -> Bool) async throws {
+        let clock = ContinuousClock()
+        let deadline = clock.now + .seconds(5)
+        while !condition() && clock.now < deadline {
+            try await clock.sleep(for: .milliseconds(10))
+        }
+        try #require(condition())
+    }
+
     @Test func `given a paused wall with a playing preview when opening at live then detail pauses the same item`() async throws {
         // given
         let fixture = try #require(Bundle.module.url(forResource: "recording", withExtension: "mp4", subdirectory: "Fixtures"))

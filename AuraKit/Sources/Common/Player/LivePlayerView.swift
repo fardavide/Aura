@@ -12,21 +12,19 @@ import AppKit
 public struct LiveVideoSurface: View {
     private let model: LivePlayerModel
     private let cornerRadius: CGFloat
-    private let openingStill: Image?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    public init(model: LivePlayerModel, cornerRadius: CGFloat = 0, openingStill: Image? = nil) {
+    public init(model: LivePlayerModel, cornerRadius: CGFloat = 0) {
         self.model = model
         self.cornerRadius = cornerRadius
-        self.openingStill = openingStill
     }
 
     public var body: some View {
-        let showsStill = openingStill != nil && (!model.hasReadyFrame || model.isMovingOpeningStill)
+        let showsStill = model.openingStill != nil
         LivePlayerView(model: model, cornerRadius: cornerRadius, showsPicture: model.hasReadyFrame && !showsStill)
             .id(ObjectIdentifier(model))
             .overlay {
-                if showsStill, let openingStill {
+                if let openingStill = model.openingStill {
                     Color.auroraBase
                         .overlay { openingStill.resizable().scaledToFill() }
                         .clipped()

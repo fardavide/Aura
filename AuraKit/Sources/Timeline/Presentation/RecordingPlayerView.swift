@@ -21,8 +21,6 @@ public struct RecordingPlayerView: View {
     private let makeViewModel: ModelFactory
     private let loadPreview: PreviewLoader
     private let keepsLivePreview: (LivePlayerModel) -> Bool
-    private let openingStill: Image?
-    private let openingCamera: CameraName
     /// How a finished clip is reached from here. The tab bar is hidden on this screen, so there is
     /// no badge to light up — the way across has to be a control the panel owns.
     private let onOpenExports: () -> Void
@@ -37,8 +35,7 @@ public struct RecordingPlayerView: View {
         makeViewModel: @escaping ModelFactory,
         loadPreview: @escaping PreviewLoader,
         onOpenExports: @escaping () -> Void,
-        keepsLivePreview: @escaping (LivePlayerModel) -> Bool = { _ in false },
-        openingStill: Image? = nil
+        keepsLivePreview: @escaping (LivePlayerModel) -> Bool = { _ in false }
     ) {
         _viewModel = State(initialValue: viewModel)
         self.cameras = cameras
@@ -46,8 +43,6 @@ public struct RecordingPlayerView: View {
         self.loadPreview = loadPreview
         self.onOpenExports = onOpenExports
         self.keepsLivePreview = keepsLivePreview
-        self.openingStill = openingStill
-        openingCamera = viewModel.camera.id
     }
 
     public var body: some View {
@@ -57,7 +52,6 @@ public struct RecordingPlayerView: View {
             actions: actions,
             filmstrip: viewModel.filmstrip,
             livePlayback: viewModel.isScrubbing ? nil : viewModel.livePlayback,
-            openingStill: viewModel.camera.id == openingCamera ? openingStill : nil,
             retryLive: retryLive,
             railHeader: cameraMenu
         ) {

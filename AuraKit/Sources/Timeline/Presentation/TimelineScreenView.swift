@@ -444,8 +444,7 @@ public struct TimelineScreenView: View {
             makeViewModel: makeRecordingPlayerViewModel,
             loadPreview: loadRecordingPreview,
             onOpenExports: onOpenExports,
-            keepsLivePreview: { cameraWall.ownsLivePreview($0, for: recording.camera.id) },
-            openingStill: recording.openingStill
+            keepsLivePreview: { cameraWall.ownsLivePreview($0, for: recording.camera.id) }
         )
         if let livePreview = recording.livePreview, !reduceMotion {
             detail.liveVideoNavigation(livePreview)
@@ -459,17 +458,17 @@ public struct TimelineScreenView: View {
         let detail = makeRecordingPlayerViewModel(camera, instant, .automatic)
         if let liveTile { detail.prepareLivePreview(liveTile.player, isPaused: liveTile.isPaused) }
         if liveTile?.player !== detail.livePlayback { cameraWall.discardLivePreviewHandoff() }
-        var openingStill: Image?
         if let liveTile, let playback = detail.livePlayback {
-            let hasBorrowedFrame = liveTile.player === playback && playback.hasReadyFrame && playback.state != .loading
-            let movesVideo = !reduceMotion && playback.beginVideoNavigation(
-                still: liveTile.still, from: liveTile.anchor, cornerRadius: liveTile.cornerRadius
+            playback.beginVideoNavigation(
+                still: liveTile.still,
+                from: liveTile.anchor,
+                cornerRadius: liveTile.cornerRadius,
+                reduceMotion: reduceMotion
             )
-            if !movesVideo, !hasBorrowedFrame { openingStill = liveTile.still.flatMap(platformImage(from:)) }
         }
         viewModel.transport.pause()
         openedRecording = RecordingRoute(
-            camera: camera, instant: instant, viewModel: detail, livePreview: detail.livePlayback, openingStill: openingStill
+            camera: camera, instant: instant, viewModel: detail, livePreview: detail.livePlayback
         )
     }
 }
@@ -489,7 +488,6 @@ private struct RecordingRoute: Hashable {
     let instant: Date
     let viewModel: RecordingPlayerViewModel
     let livePreview: LivePlayerModel?
-    let openingStill: Image?
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.camera.id == rhs.camera.id && lhs.instant == rhs.instant

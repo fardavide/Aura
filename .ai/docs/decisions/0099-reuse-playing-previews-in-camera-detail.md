@@ -7,8 +7,9 @@ player keeps its playback state through tile teardown, and the wall releases its
 
 On iOS the visible video layer or cached still moves in a temporary view above the navigation
 contents. This view scales and moves between the tile and the resting detail video area while
-SwiftUI replaces its hosts. Detail keeps the still in the video area until the first frame can
-take over, and a paused frame stays paused. On return the picture follows the system navigation
+SwiftUI replaces its hosts. The still belongs to the opening playback and is discarded when its
+first live frame is ready. Seeking into history and returning to Live leaves that still behind.
+A paused frame stays paused. On return the picture follows the system navigation
 transition and rejoins detail if an interactive return is cancelled. Reduce Motion uses standard
 navigation with the same picture and playback handoff.
 
