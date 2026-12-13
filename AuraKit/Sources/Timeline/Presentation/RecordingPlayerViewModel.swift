@@ -344,12 +344,16 @@ public final class RecordingPlayerViewModel {
         setPlaying(false)
     }
 
-    package func prepareLivePreview(_ preview: LivePlayerModel) {
-        guard case .loading = display, followsLiveEdge, let liveSource,
-              preview.useStartedPlayback(url: liveSource.url, headers: liveSource.headers, mute: playbackMute) else { return }
-        borrowsLivePreview = true
+    package func prepareLivePreview(_ preview: LivePlayerModel?, isPaused: Bool = false) {
+        guard case .loading = display, followsLiveEdge, let liveSource else { return }
         needsInitialLoadAfterHandoff = true
-        presentLivePlayback(preview)
+        if let preview, preview.useStartedPlayback(url: liveSource.url, headers: liveSource.headers, mute: playbackMute) {
+            borrowsLivePreview = true
+            presentLivePlayback(preview)
+        } else {
+            isRecordingPlaying = !isPaused
+            showLive(liveSource)
+        }
     }
 
     /// Loads on first appearance only, so returning to the screen doesn't restart the recording.

@@ -39,6 +39,7 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
     private let actions: RecordingDetailActions
     private let filmstrip: RecordingFilmstripStore
     private let livePlayback: LivePlayerModel?
+    private let openingStill: Image?
     private let retryLive: (() -> Void)?
     private let railHeader: RailHeader
     private let video: Video
@@ -69,6 +70,7 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
         actions: RecordingDetailActions,
         filmstrip: RecordingFilmstripStore,
         livePlayback: LivePlayerModel? = nil,
+        openingStill: Image? = nil,
         retryLive: (() -> Void)? = nil,
         startsWithTimelineExpanded: Bool = true,
         railHeader: RailHeader = EmptyView(),
@@ -78,6 +80,7 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
         self.actions = actions
         self.filmstrip = filmstrip
         self.livePlayback = livePlayback
+        self.openingStill = openingStill
         self.retryLive = retryLive
         _disclosure = State(initialValue: startsWithTimelineExpanded ? .expanded : .collapsed)
         self.railHeader = railHeader
@@ -363,7 +366,7 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
 
     @ViewBuilder private var foregroundVideo: some View {
         if let livePlayback {
-            LiveVideoSurface(model: livePlayback, cornerRadius: Self.videoCornerRadius)
+            LiveVideoSurface(model: livePlayback, cornerRadius: Self.videoCornerRadius, openingStill: openingStill)
         } else {
             video
         }
@@ -381,7 +384,7 @@ public struct RecordingDetailLayout<Video: View, RailHeader: View>: View {
     /// The card — picture, letterbox, rim and glow — is drawn only while there is a picture in it.
     /// Hidden, not removed: the zoom container stays in the tree so its transform survives a gap.
     private var pictureOpacity: Double {
-        state.slot == .footage ? 1 : 0
+        state.slot == .footage || (state.slot == .loading && livePlayback != nil && openingStill != nil) ? 1 : 0
     }
 
     /// One crossfade for the card and the message, both directions; cut under Reduce Motion.

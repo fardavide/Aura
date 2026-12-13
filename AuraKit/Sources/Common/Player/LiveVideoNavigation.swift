@@ -1,17 +1,32 @@
 import SwiftUI
-
 #if os(iOS)
 import AVFoundation
+import Observation
 import UIKit
+#endif
 
-/// Keeps the decoded surface in the window while the navigation stack replaces its hosts.
+/// A tile's video bounds, measured in the window where the navigation animation runs.
 @MainActor
+package final class LivePreviewAnchor {
+    #if os(iOS)
+    fileprivate weak var view: UIView?
+    #endif
+
+    package init() {}
+}
+
+#if os(iOS)
+/// Keeps the visible picture in the window while navigation replaces its hosts.
+@MainActor
+@Observable
 final class LiveVideoNavigation {
-    private let layer: AVPlayerLayer
-    private weak var host: PlayerLayerHostView?
-    private var previewPlacement: Placement?
-    private var flight: Flight?
-    private var expiration: Task<Void, Never>?
+    private(set) var isMovingStill = false
+    @ObservationIgnored private let layer: AVPlayerLayer
+    @ObservationIgnored private weak var host: PlayerLayerHostView?
+    @ObservationIgnored private var previewPlacement: Placement?
+    @ObservationIgnored private var openingImage: UIImage?
+    @ObservationIgnored private var flight: Flight?
+    @ObservationIgnored private var expiration: Task<Void, Never>?
 
     init(layer: AVPlayerLayer) {
         self.layer = layer
@@ -22,9 +37,20 @@ final class LiveVideoNavigation {
         flight?.stage.removeFromSuperview()
     }
 
-    func beginOpening() {
-        guard let host, host.presentation == .preview, let flight = lift(from: host) else { return }
+    func beginOpening() -> Bool {
+        guard let host, host.presentation == .preview, let flight = liftVideo(from: host) else { return false }
         previewPlacement = flight.originPlacement
+        return true
+    }
+
+    func beginOpening(still data: Data, from anchor: LivePreviewAnchor, cornerRadius: CGFloat) {
+        guard let view = anchor.view, let window = view.window, let image = UIImage(data: data),
+              let placement = Placement(view: view, cornerRadius: cornerRadius) else { return }
+        let moving = lift(from: host, in: window, placement: placement, presentation: .preview, still: image)
+        if moving != nil {
+            previewPlacement = placement
+            openingImage = image
+        }
     }
 
     func coordinateOpening(with coordinator: any UIViewControllerTransitionCoordinator) {
@@ -32,12 +58,20 @@ final class LiveVideoNavigation {
         flight.coordinator = coordinator
     }
 
-    func beginClosing(with coordinator: any UIViewControllerTransitionCoordinator) {
+    func beginClosing(with coordinator: any UIViewControllerTransitionCoordinator, showsVideo: Bool) {
         guard let host, host.presentation == .detail, let previewPlacement,
-              host.window?.bounds == previewPlacement.windowBounds,
-              let flight = lift(from: host) else { return }
+              let window = host.window, window.bounds == previewPlacement.windowBounds else { return }
 
-        animate(flight, to: previewPlacement, alongside: coordinator)
+        let moving: Flight?
+        if showsVideo, let video = liftVideo(from: host) {
+            moving = video
+        } else if let openingImage, let placement = Placement(view: host, cornerRadius: host.cornerRadius) {
+            moving = lift(from: host, in: window, placement: placement, presentation: .detail, still: openingImage)
+        } else {
+            moving = nil
+        }
+
+        if let moving { animate(moving, to: previewPlacement, alongside: coordinator) }
     }
 
     func mount(_ newHost: PlayerLayerHostView) {
@@ -48,14 +82,15 @@ final class LiveVideoNavigation {
         }
         guard newHost.presentation != flight.originPresentation, newHost.window === flight.stage.window else { return }
         flight.destination = newHost
+        if flight.movesStill { newHost.attachVideoLayer() }
         if flight.finished {
             dock(flight, in: newHost)
         } else if !flight.animating {
             // SwiftUI can install this host during a transaction with animations disabled.
             // Wait until layout returns, and coordinate with the navigation animation if present.
             Task { [weak self, weak flight, weak newHost] in
-                guard let self, let flight, self.flight === flight, !flight.animating,
-                      let newHost, let placement = Placement(host: newHost, atRest: true) else { return }
+                guard let self, let flight, self.flight === flight, !flight.animating, let newHost,
+                      let placement = Placement(view: newHost, cornerRadius: newHost.cornerRadius, atRest: true) else { return }
                 let coordinator = flight.coordinator ?? newHost.enclosingNavigationController?.transitionCoordinator
                 self.animate(flight, to: placement, alongside: coordinator)
             }
@@ -67,22 +102,43 @@ final class LiveVideoNavigation {
         dock(flight, in: flight.destination ?? flight.origin)
     }
 
-    private func lift(from source: PlayerLayerHostView) -> Flight? {
-        guard flight == nil, layer.superlayer === source.layer, layer.isReadyForDisplay,
-              let window = source.window, let placement = Placement(host: source) else { return nil }
+    private func liftVideo(from source: PlayerLayerHostView) -> Flight? {
+        guard layer.superlayer === source.layer, layer.isReadyForDisplay, source.showsPicture,
+              let window = source.window, let placement = Placement(view: source, cornerRadius: source.cornerRadius) else { return nil }
+        return lift(from: source, in: window, placement: placement, presentation: source.presentation, still: nil)
+    }
+
+    private func lift(
+        from source: PlayerLayerHostView?,
+        in window: UIWindow,
+        placement: Placement,
+        presentation: LivePlayerView.Presentation,
+        still: UIImage?
+    ) -> Flight? {
+        guard flight == nil else { return nil }
         let stage = UIView(frame: placement.frame)
         stage.isUserInteractionEnabled = false
         stage.accessibilityElementsHidden = true
         stage.clipsToBounds = true
         stage.layer.cornerRadius = placement.cornerRadius
         stage.layer.zPosition = 1
-        let lifting = Flight(origin: source, originPlacement: placement, stage: stage)
+        let lifting = Flight(
+            origin: source, originPresentation: presentation, originPlacement: placement, stage: stage, movesStill: still != nil
+        )
         flight = lifting
+        isMovingStill = lifting.movesStill
         CATransaction.begin()
         CATransaction.setDisableActions(true)
         window.addSubview(stage)
-        stage.layer.addSublayer(layer)
-        layer.frame = stage.bounds
+        if let still {
+            let image = UIImageView(image: still)
+            image.contentMode = .scaleAspectFill
+            image.frame = stage.bounds
+            stage.addSubview(image)
+        } else {
+            stage.layer.addSublayer(layer)
+            layer.frame = stage.bounds
+        }
         CATransaction.commit()
         expireIfHostIsMissing(lifting)
         return lifting
@@ -154,10 +210,11 @@ final class LiveVideoNavigation {
         expiration?.cancel()
         expiration = nil
         self.flight = nil
+        isMovingStill = false
         if let destination, destination.window != nil {
             host = destination
             destination.attachVideoLayer()
-        } else {
+        } else if !flight.movesStill {
             layer.removeFromSuperlayer()
             host = nil
         }
@@ -169,10 +226,10 @@ final class LiveVideoNavigation {
         let cornerRadius: CGFloat
         let windowBounds: CGRect
 
-        @MainActor init?(host: PlayerLayerHostView, atRest: Bool = false) {
-            guard let window = host.window, !host.bounds.isEmpty else { return nil }
-            let currentFrame = host.convert(host.bounds, to: window)
-            if atRest, let navigation = host.enclosingNavigationController,
+        @MainActor init?(view: UIView, cornerRadius: CGFloat, atRest: Bool = false) {
+            guard let window = view.window, !view.bounds.isEmpty else { return nil }
+            let currentFrame = view.convert(view.bounds, to: window)
+            if atRest, let navigation = view.enclosingNavigationController,
                let arriving = navigation.transitionCoordinator?.view(forKey: .to) {
                 // The destination may lay out while the standard push still puts it offscreen.
                 // The window's video layer needs the slot in the destination's resting position.
@@ -182,7 +239,7 @@ final class LiveVideoNavigation {
             } else {
                 frame = currentFrame
             }
-            cornerRadius = host.cornerRadius
+            self.cornerRadius = cornerRadius
             windowBounds = window.bounds
         }
     }
@@ -194,14 +251,19 @@ final class LiveVideoNavigation {
         let originPresentation: LivePlayerView.Presentation
         let originPlacement: Placement
         let stage: UIView
+        let movesStill: Bool
         var animating = false
         var finished = false
 
-        @MainActor init(origin: PlayerLayerHostView, originPlacement: Placement, stage: UIView) {
+        @MainActor init(
+            origin: PlayerLayerHostView?, originPresentation: LivePlayerView.Presentation,
+            originPlacement: Placement, stage: UIView, movesStill: Bool
+        ) {
             self.origin = origin
-            originPresentation = origin.presentation
+            self.originPresentation = originPresentation
             self.originPlacement = originPlacement
             self.stage = stage
+            self.movesStill = movesStill
         }
     }
 }
@@ -244,18 +306,39 @@ private struct LiveVideoNavigationObserver: UIViewControllerRepresentable {
 
         override func viewWillDisappear(_ animated: Bool) {
             super.viewWillDisappear(animated)
-            guard animated, let playback, playback.state == .playing, !playback.isPictureInPictureInProgress,
+            guard animated, let playback, playback.state != .failed, !playback.isPictureInPictureInProgress,
                   let coordinator = transitionCoordinator,
                   let leaving = coordinator.viewController(forKey: .from),
                   let arriving = coordinator.viewController(forKey: .to),
                   leaving.isMovingFromParent || arriving === navigationController?.viewControllers.first else { return }
-            playback.inlineNavigation.beginClosing(with: coordinator)
+            playback.inlineNavigation.beginClosing(with: coordinator, showsVideo: playback.state != .loading)
         }
     }
+}
+
+private struct LivePreviewAnchorView: UIViewRepresentable {
+    let anchor: LivePreviewAnchor
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView()
+        view.isUserInteractionEnabled = false
+        anchor.view = view
+        return view
+    }
+
+    func updateUIView(_ view: UIView, context: Context) { anchor.view = view }
 }
 #endif
 
 extension View {
+    @ViewBuilder package func livePreviewAnchor(_ anchor: LivePreviewAnchor) -> some View {
+        #if os(iOS)
+        background { LivePreviewAnchorView(anchor: anchor).allowsHitTesting(false) }
+        #else
+        self
+        #endif
+    }
+
     @ViewBuilder package func liveVideoNavigation(_ playback: LivePlayerModel) -> some View {
         #if os(iOS)
         background { LiveVideoNavigationObserver(playback: playback).allowsHitTesting(false) }

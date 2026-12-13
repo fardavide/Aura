@@ -230,10 +230,20 @@ public final class LivePlayerModel {
         return videoLayer
     }
 
-    package func beginVideoNavigation() {
+    package func beginVideoNavigation(still: Data?, from anchor: LivePreviewAnchor, cornerRadius: CGFloat) -> Bool {
         #if os(iOS)
-        guard state == .playing, !isPictureInPictureInProgress else { return }
-        inlineNavigation.beginOpening()
+        guard !isPictureInPictureInProgress else { return false }
+        if state != .loading, inlineNavigation.beginOpening() { return true }
+        if let still { inlineNavigation.beginOpening(still: still, from: anchor, cornerRadius: cornerRadius) }
+        #endif
+        return false
+    }
+
+    var isMovingOpeningStill: Bool {
+        #if os(iOS)
+        inlineNavigation.isMovingStill
+        #else
+        false
         #endif
     }
 
@@ -266,7 +276,7 @@ public final class LivePlayerModel {
     }
 
     package func useAsPreview(url: URL, headers: [String: String]) -> Bool {
-        guard state == .playing, !isPictureInPictureInProgress,
+        guard !isPictureInPictureInProgress,
               useStartedPlayback(url: url, headers: headers, mute: PlaybackMute(isMuted: true)) else { return false }
         #if os(iOS)
         pictureInPictureController?.canStartPictureInPictureAutomaticallyFromInline = false
