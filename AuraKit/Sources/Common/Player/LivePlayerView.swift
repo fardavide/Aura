@@ -1,5 +1,7 @@
 import AVFoundation
 import SwiftUI
+
+import CommonDesign
 #if os(iOS)
 import UIKit
 #elseif os(macOS)
@@ -9,8 +11,8 @@ import AppKit
 /// The live detail's inline video surface, with Picture in Picture attached to the visible layer.
 public struct LiveVideoSurface: View {
     private let model: LivePlayerModel
-
     private let cornerRadius: CGFloat
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     public init(model: LivePlayerModel, cornerRadius: CGFloat = 0) {
         self.model = model
@@ -18,8 +20,21 @@ public struct LiveVideoSurface: View {
     }
 
     public var body: some View {
-        LivePlayerView(model: model, cornerRadius: cornerRadius)
+        let showsStill = model.openingStill != nil
+        LivePlayerView(model: model, cornerRadius: cornerRadius, showsPicture: model.hasReadyFrame && !showsStill)
             .id(ObjectIdentifier(model))
+            .overlay {
+                if let openingStill = model.openingStill {
+                    Color.auroraBase
+                        .overlay { openingStill.resizable().scaledToFill() }
+                        .clipped()
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                        .transition(.opacity)
+                }
+            }
+            .animation(reduceMotion ? nil : .auroraSlotCrossfade, value: showsStill)
+            .opacity(model.isMovingOpeningStill ? 0 : 1)
     }
 }
 
@@ -36,6 +51,7 @@ struct LivePlayerView {
     let model: LivePlayerModel
     var presentation: Presentation = .detail
     var cornerRadius: CGFloat = 0
+    var showsPicture = true
 
     @MainActor private func configure(_ layer: AVPlayerLayer) {
         if layer.player !== model.player { layer.player = model.player }
@@ -54,19 +70,23 @@ extension LivePlayerView: UIViewRepresentable {
     func makeUIView(context: Context) -> PlayerLayerHostView {
         let playerLayer = model.layerForInlinePlayback()
         let navigation = model.isPictureInPictureInProgress ? nil : model.inlineNavigation
-        return PlayerLayerHostView(
+        let view = PlayerLayerHostView(
             playerLayer: playerLayer, presentation: presentation, cornerRadius: cornerRadius, navigation: navigation,
             configure: { configure(playerLayer) }
         )
+        view.showsPicture = showsPicture
+        model.observeFrames(in: playerLayer)
+        return view
     }
 
-    func updateUIView(_ view: PlayerLayerHostView, context: Context) {}
+    func updateUIView(_ view: PlayerLayerHostView, context: Context) { view.showsPicture = showsPicture }
 }
 
 /// A separate video layer can move to the next host with its decoded frame still attached.
 final class PlayerLayerHostView: UIView {
     let presentation: LivePlayerView.Presentation
     let cornerRadius: CGFloat
+    var showsPicture = true
     private let playerLayer: AVPlayerLayer
     private let navigation: LiveVideoNavigation?
     private let configure: @MainActor () -> Void
@@ -128,6 +148,7 @@ extension LivePlayerView: NSViewRepresentable {
     func makeNSView(context: Context) -> PlayerLayerHostView {
         let view = PlayerLayerHostView()
         configure(view.playerLayer)
+        model.observeFrames(in: view.playerLayer)
         return view
     }
 

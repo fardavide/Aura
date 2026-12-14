@@ -43,6 +43,10 @@ CI builds both platforms and runs the tests on every push/PR to `main`.
 
 ## Changelog
 
+### 1.1.1 — 2026-12-13
+
+- **Camera transitions.** Connecting cameras carry their still into detail while video loads. Paused cameras carry the same frozen frame into detail and back.
+
 ### 1.1.0 — 2026-12-13
 
 - **Continuous live video.** A playing camera tile stays live as you open it and return to Cameras.

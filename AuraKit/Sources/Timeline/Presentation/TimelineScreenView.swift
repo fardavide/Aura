@@ -399,14 +399,28 @@ public struct TimelineScreenView: View {
     }
 
     private func cameraTile(_ camera: Camera, style: PreviewTileStyle) -> some View {
-        Button {
+        let anchor = tiles.livePreviewAnchor(for: camera.id)
+        return Button {
             guard openedRecording == nil else { return }
-            let preview = viewModel.transport.showsLivePreviews ? cameraWall.takeLivePreview(for: camera) : nil
-            openRecording(camera, at: viewModel.detailStartInstant, livePreview: preview)
+            let liveTile: LiveTileOpening?
+            if viewModel.transport.showsLivePreviews {
+                let player = cameraWall.takeLivePreview(for: camera)
+                liveTile = LiveTileOpening(
+                    player: player,
+                    still: cameraWall.isOffline(camera) && player == nil ? nil : cameraWall.previewImage(for: camera),
+                    isPaused: viewModel.transport.isLivePreviewPaused,
+                    anchor: anchor,
+                    cornerRadius: style == .hero ? 24 : 18
+                )
+            } else {
+                liveTile = nil
+            }
+            openRecording(camera, at: viewModel.detailStartInstant, liveTile: liveTile)
         } label: {
             if viewModel.transport.showsLivePreviews {
                 CameraWallTile(viewModel: cameraWall, camera: camera, isHero: style == .hero, isActive: isCameraWallActive)
                     .aspectRatio(16.0 / 9.0, contentMode: .fit)
+                    .livePreviewAnchor(anchor)
             } else {
                 PreviewTileView(
                     viewModel: tiles.tile(for: camera, make: makeTileViewModel),
@@ -439,16 +453,32 @@ public struct TimelineScreenView: View {
         }
     }
 
-    private func openRecording(_ camera: Camera, at instant: Date, livePreview: LivePlayerModel? = nil) {
+    private func openRecording(_ camera: Camera, at instant: Date, liveTile: LiveTileOpening? = nil) {
         guard openedRecording == nil else { return }
         let detail = makeRecordingPlayerViewModel(camera, instant, .automatic)
-        if let livePreview { detail.prepareLivePreview(livePreview) }
-        let adoptedPreview = detail.livePlayback === livePreview ? livePreview : nil
-        if adoptedPreview == nil { cameraWall.discardLivePreviewHandoff() }
-        if !reduceMotion { adoptedPreview?.beginVideoNavigation() }
+        if let liveTile { detail.prepareLivePreview(liveTile.player, isPaused: liveTile.isPaused) }
+        if liveTile?.player !== detail.livePlayback { cameraWall.discardLivePreviewHandoff() }
+        if let liveTile, let playback = detail.livePlayback {
+            playback.beginVideoNavigation(
+                still: liveTile.still,
+                from: liveTile.anchor,
+                cornerRadius: liveTile.cornerRadius,
+                reduceMotion: reduceMotion
+            )
+        }
         viewModel.transport.pause()
-        openedRecording = RecordingRoute(camera: camera, instant: instant, viewModel: detail, livePreview: adoptedPreview)
+        openedRecording = RecordingRoute(
+            camera: camera, instant: instant, viewModel: detail, livePreview: detail.livePlayback
+        )
     }
+}
+
+private struct LiveTileOpening {
+    let player: LivePlayerModel?
+    let still: Data?
+    let isPaused: Bool
+    let anchor: LivePreviewAnchor
+    let cornerRadius: CGFloat
 }
 
 /// The pushed recordings player: which camera, and the instant the tile was tapped at — the
@@ -473,6 +503,14 @@ private struct RecordingRoute: Hashable {
 @MainActor
 private final class TileStore {
     private var tiles: [CameraName: PreviewTileViewModel] = [:]
+    private var anchors: [CameraName: LivePreviewAnchor] = [:]
+
+    func livePreviewAnchor(for camera: CameraName) -> LivePreviewAnchor {
+        if let anchor = anchors[camera] { return anchor }
+        let anchor = LivePreviewAnchor()
+        anchors[camera] = anchor
+        return anchor
+    }
 
     func tile(for camera: Camera, make: (Camera) -> PreviewTileViewModel) -> PreviewTileViewModel {
         if let existing = tiles[camera.name] { return existing }

@@ -141,6 +141,117 @@ struct RecordingPlayerViewModelTests {
         #expect(player.currentItem === previewItem)
     }
 
+    @Test func `given an opening still when seeking to history and returning to live then the new stream has no still`() async throws {
+        // given
+        let fixture = try #require(Bundle.module.url(forResource: "recording", withExtension: "mp4", subdirectory: "Fixtures"))
+        let source = CameraStreamSource(url: fixture, headers: [:])
+        let sut = makeViewModel(segments: fullHour(from: 3600), startingAt: now, liveSource: source)
+        sut.prepareLivePreview(nil)
+        let opening = try #require(sut.livePlayback)
+        let still = try #require(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jf2sAAAAASUVORK5CYII="))
+        opening.beginVideoNavigation(still: still, from: LivePreviewAnchor(), cornerRadius: 0, reduceMotion: true)
+        try #require(opening.openingStill != nil)
+
+        // when
+        await sut.seek(to: at(5000))
+        await sut.goLive()
+
+        // then
+        let returned = try #require(sut.livePlayback)
+        #expect(returned !== opening)
+        #expect(returned.openingStill == nil)
+    }
+
+    @Test func `given a layer displaying video when it is replaced then the consumed opening still cannot return`() async throws {
+        // given
+        let fixture = try #require(Bundle.module.url(forResource: "recording", withExtension: "mp4", subdirectory: "Fixtures"))
+        let playback = LivePlayerModel(url: fixture, headers: [:])
+        playback.start()
+        defer { playback.stop() }
+        let still = try #require(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jf2sAAAAASUVORK5CYII="))
+        playback.beginVideoNavigation(still: still, from: LivePreviewAnchor(), cornerRadius: 0, reduceMotion: true)
+        let readyLayer = try await readyVideoLayer(for: playback)
+        playback.observeFrames(in: readyLayer)
+        try await waitForVideoLayerCondition { playback.hasReadyFrame }
+        try #require(playback.openingStill == nil)
+
+        // when
+        let replacement = AVPlayerLayer()
+        playback.observeFrames(in: replacement)
+        try await waitForVideoLayerCondition { !playback.hasReadyFrame }
+
+        // then
+        #expect(playback.openingStill == nil)
+    }
+
+    @Test func `given a replacement layer with a frame when the previous layer calls back then it cannot consume the still`() async throws {
+        // given
+        let fixture = try #require(Bundle.module.url(forResource: "recording", withExtension: "mp4", subdirectory: "Fixtures"))
+        let playback = LivePlayerModel(url: fixture, headers: [:])
+        playback.start()
+        defer { playback.stop() }
+        let still = try #require(Data(base64Encoded: "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jf2sAAAAASUVORK5CYII="))
+        playback.beginVideoNavigation(still: still, from: LivePreviewAnchor(), cornerRadius: 0, reduceMotion: true)
+        let previous = AVPlayerLayer()
+        playback.observeFrames(in: previous)
+        let replacement = try await readyVideoLayer(for: playback)
+        playback.observeFrames(in: replacement)
+
+        // when
+        playback.refreshFrameReadiness(from: ObjectIdentifier(previous))
+
+        // then
+        #expect(!playback.hasReadyFrame)
+        #expect(playback.openingStill != nil)
+    }
+
+    private func readyVideoLayer(for playback: LivePlayerModel) async throws -> AVPlayerLayer {
+        #if os(iOS)
+        // The iOS package runner has no visible video host for a decoded first frame.
+        FakeReadyPlayerLayer()
+        #else
+        let layer = AVPlayerLayer(player: playback.player)
+        try await waitForVideoLayerCondition { layer.isReadyForDisplay }
+        return layer
+        #endif
+    }
+
+    private func waitForVideoLayerCondition(_ condition: () -> Bool) async throws {
+        let clock = ContinuousClock()
+        let deadline = clock.now + .seconds(5)
+        while !condition() && clock.now < deadline {
+            try await clock.sleep(for: .milliseconds(10))
+        }
+        try #require(condition())
+    }
+
+    @Test func `given a paused wall with a playing preview when opening at live then detail pauses the same item`() async throws {
+        // given
+        let fixture = try #require(Bundle.module.url(forResource: "recording", withExtension: "mp4", subdirectory: "Fixtures"))
+        let source = CameraStreamSource(url: fixture, headers: [:])
+        let sut = makeViewModel(segments: [], startingAt: now, liveSource: source)
+        let preview = LivePlayerModel(url: source.url, headers: source.headers)
+        preview.start()
+        defer { preview.stop() }
+        let previewItem = try #require(preview.player.currentItem)
+        try #require(preview.isPlaying)
+
+        // when
+        sut.prepareLivePreview(preview, isPaused: true)
+        let isPlayingBeforeLoad = sut.isPlaying
+        await sut.loadIfNeeded()
+
+        // then
+        guard case let .live(player) = sut.display else {
+            Issue.record("Expected the borrowed live player")
+            return
+        }
+        #expect(player.currentItem === previewItem)
+        #expect(!isPlayingBeforeLoad)
+        #expect(!sut.isPlaying)
+        #expect(player.rate == 0)
+    }
+
     @Test func `given a started preview when preparing live detail then its player is exposed before any recordings request`() throws {
         // given
         let fixture = try #require(Bundle.module.url(forResource: "recording", withExtension: "mp4", subdirectory: "Fixtures"))
@@ -193,6 +304,25 @@ struct RecordingPlayerViewModelTests {
         #expect(sut.state.isLive)
         #expect(sut.state.slot == .footage)
         #expect(sut.instant == at(7249.5))
+    }
+
+    @Test func `given a paused tile without a live source when opening at live then the latest recording stays paused`() async {
+        // given
+        let sut = makeViewModel(segments: footage(from: 7200, to: 7250), startingAt: now)
+
+        // when
+        sut.prepareLivePreview(nil, isPaused: true)
+        await sut.loadIfNeeded()
+
+        // then
+        #expect(sut.hasFootage)
+        #expect(sut.instant == at(7249.5))
+        guard case let .ready(player) = sut.display else {
+            Issue.record("Expected the latest recording player")
+            return
+        }
+        #expect(!sut.isPlaying)
+        #expect(player.rate == 0)
     }
 
     @Test func `given an empty new hour and no live source when opening at live then the previous hour supplies the picture`() async {

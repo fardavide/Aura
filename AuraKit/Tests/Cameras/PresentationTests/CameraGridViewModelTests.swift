@@ -336,9 +336,59 @@ struct CameraGridViewModelTests {
         #expect(sut.liveCameraIds == [CameraName("backyard"), CameraName("driveway")])
     }
 
-    @Test(arguments: [CameraName("driveway"), CameraName("garage")])
+    @Test(arguments: [false, true])
+    func `given a connecting or paused preview when opening live detail then the stream survives tile unmount`(
+        isPaused: Bool
+    ) async throws {
+        // given
+        let camera = Camera(name: CameraName("garage"), friendlyName: nil, isEnabled: true, streamNames: ["garage"])
+        let source = CameraStreamSource(
+            url: try #require(URL(string: "aura-test://live/garage.m3u8")),
+            headers: ["Authorization": "Basic YXVyYQ=="]
+        )
+        let sut = makeViewModel(repository: FakeCamerasRepository(.success([camera])), streamSource: source)
+        await sut.load()
+        sut.selectPreviewMode(.live)
+        sut.updatePreviewEnvironment(visibleCameraIds: [camera.id], connection: .strong)
+        let item = AVPlayerItem(asset: AVMutableComposition())
+        let preview = sut.mountLivePreview(
+            LivePlayerModel(
+                url: source.url,
+                headers: source.headers,
+                playbackMute: PlaybackMute(isMuted: true),
+                waitForPlayback: { try await Task.sleep(for: $0) },
+                makeItem: { _, _ in item }
+            ),
+            for: camera
+        )
+        preview.start()
+        defer { preview.stop() }
+        if isPaused {
+            preview.handlePlaybackStatus(.playing, for: item)
+            sut.reportLivePreviewReady(for: camera.id)
+            sut.isPreviewPaused = true
+            preview.togglePlayPause()
+        }
+        try #require(sut.previewStatus(for: camera) == (isPaused ? .paused : .connecting))
+        try #require(preview.state == (isPaused ? .paused : .loading))
+        try #require(preview.player.currentItem === item)
+
+        // when
+        let borrowed = sut.takeLivePreview(for: camera)
+        sut.unmountLivePreview(preview, for: camera.id)
+
+        // then
+        #expect(borrowed === preview)
+        #expect(preview.player.currentItem === item)
+        #expect(preview.isPlaying == !isPaused)
+    }
+
+    @Test(arguments: [CameraName("driveway"), CameraName("garage")], [
+        LivePlayerModel.State.loading, .playing, .paused,
+    ])
     func `given Auto on a strong connection when a secondary stream returns from detail then the tile reuses it muted`(
-        cameraId: CameraName
+        cameraId: CameraName,
+        playbackState: LivePlayerModel.State
     ) async throws {
         // given
         let cameras = ["backyard", "driveway", "garage"].map { name in
@@ -370,8 +420,14 @@ struct CameraGridViewModelTests {
         )
         preview.start()
         defer { preview.stop() }
-        preview.handlePlaybackStatus(.playing, for: item)
-        sut.reportLivePreviewReady(for: cameraId)
+        if playbackState != .loading {
+            preview.handlePlaybackStatus(.playing, for: item)
+            sut.reportLivePreviewReady(for: cameraId)
+        }
+        if playbackState == .paused {
+            sut.isPreviewPaused = true
+            preview.togglePlayPause()
+        }
         let borrowed = try #require(sut.takeLivePreview(for: camera))
         try #require(borrowed === preview)
         try #require(borrowed.useStartedPlayback(url: source.url, headers: source.headers, mute: PlaybackMute()))
@@ -393,7 +449,8 @@ struct CameraGridViewModelTests {
         #expect(returned === borrowed)
         #expect(returned.player.currentItem === item)
         #expect(returned.player.isMuted)
-        #expect(sut.previewStatus(for: camera) == .live)
+        #expect(returned.state == playbackState)
+        #expect(sut.livePreviewSource(for: camera) == source)
     }
 
     @Test func `given Auto on a strong connection when a secondary stream starts buffering then only the lead stays live`() async {

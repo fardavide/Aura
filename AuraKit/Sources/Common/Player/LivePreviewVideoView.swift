@@ -4,10 +4,10 @@ import SwiftUI
 public struct LivePreviewVideoView: View {
     @State private var model: LivePlayerModel
     @State private var hasStarted = false
-    @State private var holdsFrame = false
     private let isPaused: Bool
     private let cornerRadius: CGFloat
     private let mount: (LivePlayerModel) -> LivePlayerModel
+    private let reclaim: () -> LivePlayerModel?
     private let unmount: (LivePlayerModel) -> Void
     private let onPlaybackStateChange: (LivePlayerModel.State) -> Void
 
@@ -29,6 +29,7 @@ public struct LivePreviewVideoView: View {
         isPaused: Bool = false,
         cornerRadius: CGFloat = 0,
         mount: @escaping (LivePlayerModel) -> LivePlayerModel,
+        reclaim: @escaping () -> LivePlayerModel? = { nil },
         unmount: @escaping (LivePlayerModel) -> Void,
         onPlaybackStateChange: @escaping (LivePlayerModel.State) -> Void
     ) {
@@ -36,6 +37,7 @@ public struct LivePreviewVideoView: View {
         self.isPaused = isPaused
         self.cornerRadius = cornerRadius
         self.mount = mount
+        self.reclaim = reclaim
         self.unmount = unmount
         self.onPlaybackStateChange = onPlaybackStateChange
     }
@@ -43,9 +45,10 @@ public struct LivePreviewVideoView: View {
     public var body: some View {
         ZStack {
             if hasStarted {
-                LivePlayerView(model: model, presentation: .preview, cornerRadius: cornerRadius)
+                let showsVideo = model.hasReadyFrame && (model.state == .playing || model.state == .paused)
+                LivePlayerView(model: model, presentation: .preview, cornerRadius: cornerRadius, showsPicture: showsVideo)
                     .id(ObjectIdentifier(model))
-                    .opacity(model.state == .playing || (holdsFrame && model.state == .paused) ? 1 : 0)
+                    .opacity(showsVideo ? 1 : 0)
             }
         }
         .allowsHitTesting(false)
@@ -56,7 +59,6 @@ public struct LivePreviewVideoView: View {
             guard hasStarted else { return }
             unmount(model)
             hasStarted = false
-            holdsFrame = false
             onPlaybackStateChange(.paused)
         }
         .task(id: model.state) {
@@ -73,12 +75,14 @@ public struct LivePreviewVideoView: View {
 
     private func applyPlaybackIntent() {
         if isPaused {
-            holdsFrame = model.state == .playing
+            if !hasStarted, let returned = reclaim() {
+                model = returned
+                hasStarted = true
+            }
             if hasStarted && model.isPlaying { model.togglePlayPause() }
             return
         }
 
-        holdsFrame = false
         if hasStarted {
             // A paused HLS item can age out of the server's live window.
             if !model.isPlaying { model.retry() }

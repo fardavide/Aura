@@ -30,6 +30,7 @@ package struct CameraWallTile: View {
             previewStatus: viewModel.previewStatus(for: camera),
             liveSource: isActive ? viewModel.livePreviewSource(for: camera) : nil,
             mountLivePreview: { viewModel.mountLivePreview($0, for: camera) },
+            reclaimLivePreview: { viewModel.reclaimLivePreview(for: camera) },
             unmountLivePreview: { viewModel.unmountLivePreview($0, for: camera.id) },
             onPlaybackStateChange: { state in
                 switch state {
@@ -64,6 +65,7 @@ struct CameraTileView: View {
     let previewStatus: CameraGridViewModel.PreviewStatus
     var liveSource: CameraStreamSource? = nil
     var mountLivePreview: (LivePlayerModel) -> LivePlayerModel = { $0 }
+    var reclaimLivePreview: () -> LivePlayerModel? = { nil }
     var unmountLivePreview: (LivePlayerModel) -> Void = { $0.stop() }
     var onPlaybackStateChange: (LivePlayerModel.State) -> Void = { _ in }
 
@@ -83,6 +85,7 @@ struct CameraTileView: View {
                         isPaused: previewStatus == .paused,
                         cornerRadius: style == .hero ? 24 : 18,
                         mount: mountLivePreview,
+                        reclaim: reclaimLivePreview,
                         unmount: unmountLivePreview,
                         onPlaybackStateChange: onPlaybackStateChange
                     )

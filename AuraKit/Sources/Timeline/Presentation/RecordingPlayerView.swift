@@ -2,6 +2,7 @@ import AVFoundation
 import SwiftUI
 
 import CamerasDomain
+import CamerasEntities
 import CommonDesign
 import CommonPlayer
 

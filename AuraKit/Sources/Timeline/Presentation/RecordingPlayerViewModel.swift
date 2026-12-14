@@ -185,6 +185,7 @@ public final class RecordingPlayerViewModel {
     /// the user made while it was in flight — is dropped instead of yanking the playhead back.
     private var loadGeneration = 0
     private var isRecordingPlaying = false
+    private var isLiveOpeningPaused = false
     private var needsInitialLoadAfterHandoff = false
     @ObservationIgnored private var borrowsLivePreview = false
     private(set) var livePlayback: LivePlayerModel?
@@ -344,12 +345,19 @@ public final class RecordingPlayerViewModel {
         setPlaying(false)
     }
 
-    package func prepareLivePreview(_ preview: LivePlayerModel) {
-        guard case .loading = display, followsLiveEdge, let liveSource,
-              preview.useStartedPlayback(url: liveSource.url, headers: liveSource.headers, mute: playbackMute) else { return }
-        borrowsLivePreview = true
+    package func prepareLivePreview(_ preview: LivePlayerModel?, isPaused: Bool = false) {
+        guard case .loading = display, followsLiveEdge else { return }
+        isLiveOpeningPaused = isPaused
+        guard let liveSource else { return }
         needsInitialLoadAfterHandoff = true
-        presentLivePlayback(preview)
+        if let preview, preview.useStartedPlayback(url: liveSource.url, headers: liveSource.headers, mute: playbackMute) {
+            if isPaused && preview.isPlaying { preview.togglePlayPause() }
+            borrowsLivePreview = true
+            presentLivePlayback(preview)
+        } else {
+            isRecordingPlaying = !isPaused
+            showLive(liveSource)
+        }
     }
 
     /// Loads on first appearance only, so returning to the screen doesn't restart the recording.
@@ -365,7 +373,7 @@ public final class RecordingPlayerViewModel {
         let target: SeekTarget
         switch startMode {
         case .automatic:
-            isRecordingPlaying = true
+            isRecordingPlaying = !isLiveOpeningPaused
             target = followsLiveEdge && liveSource == nil ? .liveRecordingEdge(instant) : .instant(instant)
         case .cameraSwitch(let isPlaying):
             isRecordingPlaying = isPlaying

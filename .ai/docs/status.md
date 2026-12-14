@@ -42,6 +42,9 @@ timeline loads, and the wall can take the same player back. On the iPhone 17 Sim
 numbered test stream, the picture keeps moving while it expands from the tile into detail and
 shrinks back to the tile. The open and Back recording shows no blank frames in either transition.
 With two live cameras in Auto mode, the second tile also keeps playing after Back.
+On the iPhone 18 Pro Simulator, a connecting tile carries its still into detail and holds it until
+the first live frame. A paused tile carries the same frozen frame into detail and back to the wall.
+Returning to Live after a historical seek starts without the original opening still.
 
 ## Done
 - **Cameras 1.0.5.** Timeline panels accept drags from exposed glass and slide their controls

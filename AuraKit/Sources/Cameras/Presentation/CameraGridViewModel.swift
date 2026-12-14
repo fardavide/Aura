@@ -64,8 +64,8 @@ public final class CameraGridViewModel {
     private var previewConnection: CameraPreviewConnection = .limited
     private var failedLivePreviews: Set<CameraName> = []
     private var readyLivePreviews: Set<CameraName> = []
+    private var mountedLivePreviews: [CameraName: LivePlayerModel] = [:]
     private var detailLivePreview: (camera: CameraName, player: LivePlayerModel)?
-    @ObservationIgnored private var mountedLivePreviews: [CameraName: LivePlayerModel] = [:]
     @ObservationIgnored private var previewReturnDeadline: Task<Void, Never>?
     private var automaticRetryAfter: ContinuousClock.Instant?
     /// The user's "Follow Activity" preference. Seeded from the observation `load()` starts; the
@@ -155,12 +155,21 @@ public final class CameraGridViewModel {
         }.map(\.id)
         if previewMode == .automatic && effectivePreviewConnection == .strong {
             var requested = readyLivePreviews.intersection(candidates)
-            // The borrowed stream is already running even if the departing wall cleared its readiness.
-            if let preview = detailLivePreview, preview.player.state == .playing,
+            if isPreviewPaused {
+                requested.formUnion(candidates.filter { mountedLivePreviews[$0]?.state == .paused })
+            }
+            // The returning stream already has a player, even if the departing wall cleared its readiness.
+            if let preview = detailLivePreview, preview.player.state != .failed,
                !preview.player.isPictureInPictureInProgress, candidates.contains(preview.camera) {
                 requested.insert(preview.camera)
+                if preview.player.state == .loading { return requested }
             }
-            if let next = candidates.first(where: { !requested.contains($0) }) {
+            // Let an existing connection settle before opening another stream in Auto.
+            let waiting = candidates.first { camera in
+                guard !requested.contains(camera), let player = mountedLivePreviews[camera] else { return false }
+                return player.isPlaying && player.state != .failed
+            }
+            if let next = waiting ?? candidates.first(where: { !requested.contains($0) }) {
                 requested.insert(next)
             }
             return requested
@@ -401,14 +410,16 @@ public final class CameraGridViewModel {
 
     package func takeLivePreview(for camera: Camera) -> LivePlayerModel? {
         discardLivePreviewHandoff()
-        guard !isPreviewPaused, livePreviewSource(for: camera) != nil,
-              let player = mountedLivePreviews[camera.id], player.state == .playing else { return nil }
+        guard livePreviewSource(for: camera) != nil,
+              let player = mountedLivePreviews[camera.id], player.state != .failed,
+              !player.isPictureInPictureInProgress else { return nil }
         detailLivePreview = (camera.id, player)
         return player
     }
 
     package func finishLivePreviewHandoff() {
-        guard let preview = detailLivePreview, !isPreviewPaused, preview.player.state == .playing,
+        guard let preview = detailLivePreview, preview.player.state != .failed,
+              isPreviewPaused || preview.player.isPlaying,
               !preview.player.isPictureInPictureInProgress else {
             discardLivePreviewHandoff()
             return
@@ -434,20 +445,21 @@ public final class CameraGridViewModel {
     }
 
     func mountLivePreview(_ fresh: LivePlayerModel, for camera: Camera) -> LivePlayerModel {
-        let player: LivePlayerModel
-        if let preview = detailLivePreview, preview.camera == camera.id,
-           let source = livePreviewSource(for: camera),
-           preview.player.useAsPreview(url: source.url, headers: source.headers) {
-            previewReturnDeadline?.cancel()
-            previewReturnDeadline = nil
-            reportLivePreviewReady(for: camera.id)
-            detailLivePreview = nil
-            player = preview.player
-        } else {
-            player = fresh
-        }
-        mountedLivePreviews[camera.id] = player
-        return player
+        if let reclaimed = reclaimLivePreview(for: camera) { return reclaimed }
+        mountedLivePreviews[camera.id] = fresh
+        return fresh
+    }
+
+    func reclaimLivePreview(for camera: Camera) -> LivePlayerModel? {
+        guard let preview = detailLivePreview, preview.camera == camera.id,
+              isPreviewPaused || preview.player.isPlaying, let source = livePreviewSource(for: camera),
+              preview.player.useAsPreview(url: source.url, headers: source.headers) else { return nil }
+        previewReturnDeadline?.cancel()
+        previewReturnDeadline = nil
+        if preview.player.state == .playing { reportLivePreviewReady(for: camera.id) }
+        detailLivePreview = nil
+        mountedLivePreviews[camera.id] = preview.player
+        return preview.player
     }
 
     func unmountLivePreview(_ player: LivePlayerModel, for camera: CameraName) {

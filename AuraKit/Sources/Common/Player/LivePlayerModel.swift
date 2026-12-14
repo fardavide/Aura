@@ -31,6 +31,8 @@ public final class LivePlayerModel {
 
     public private(set) var state: State = .loading
     public private(set) var isPlaying: Bool
+    package private(set) var hasReadyFrame = false
+    package private(set) var openingStill: Image?
     public var isMuted: Bool { playbackMute.isMuted }
     public private(set) var isPictureInPictureActive: Bool
     public private(set) var isPictureInPicturePossible: Bool
@@ -52,6 +54,8 @@ public final class LivePlayerModel {
     @ObservationIgnored private(set) var playbackDeadline: Task<Void, Never>?
     @ObservationIgnored private var playbackObservation: NSKeyValueObservation?
     @ObservationIgnored private var itemStatusObservation: NSKeyValueObservation?
+    @ObservationIgnored private weak var frameLayer: AVPlayerLayer?
+    @ObservationIgnored private var frameObservation: NSKeyValueObservation?
     @ObservationIgnored private var didStart = false
     @ObservationIgnored private var didEnterBackground = false
     @ObservationIgnored private var isAudioInterrupted = false
@@ -139,6 +143,7 @@ public final class LivePlayerModel {
         #if os(iOS)
         inlineNavigation.cancel()
         #endif
+        openingStill = nil
         stopWhenPictureInPictureEnds = false
         didStart = false
         didEnterBackground = false
@@ -230,10 +235,43 @@ public final class LivePlayerModel {
         return videoLayer
     }
 
-    package func beginVideoNavigation() {
+    func observeFrames(in layer: AVPlayerLayer) {
+        guard frameLayer !== layer else { return }
+        frameLayer = layer
+        let layerId = ObjectIdentifier(layer)
+        frameObservation = layer.observe(\.isReadyForDisplay, options: [.initial, .new]) { [weak self] _, _ in
+            Task { @MainActor in self?.refreshFrameReadiness(from: layerId) }
+        }
+    }
+
+    func refreshFrameReadiness(from layerId: ObjectIdentifier) {
+        guard let frameLayer, ObjectIdentifier(frameLayer) == layerId else { return }
+        hasReadyFrame = frameLayer.isReadyForDisplay
+        if hasReadyFrame, openingStill != nil {
+            openingStill = nil
+            #if os(iOS)
+            inlineNavigation.discardOpeningStill()
+            #endif
+        }
+    }
+
+    package func beginVideoNavigation(still: Data?, from anchor: LivePreviewAnchor, cornerRadius: CGFloat, reduceMotion: Bool) {
+        if !hasReadyFrame { openingStill = still.flatMap(platformImage(from:)) }
         #if os(iOS)
-        guard state == .playing, !isPictureInPictureInProgress else { return }
-        inlineNavigation.beginOpening()
+        guard !reduceMotion, !isPictureInPictureInProgress else { return }
+        if state != .loading, inlineNavigation.beginOpening() { return }
+        if let still {
+            inlineNavigation.beginOpening(still: still, from: anchor, cornerRadius: cornerRadius)
+            if hasReadyFrame { inlineNavigation.discardOpeningStill() }
+        }
+        #endif
+    }
+
+    var isMovingOpeningStill: Bool {
+        #if os(iOS)
+        inlineNavigation.isMovingStill
+        #else
+        false
         #endif
     }
 
@@ -266,7 +304,7 @@ public final class LivePlayerModel {
     }
 
     package func useAsPreview(url: URL, headers: [String: String]) -> Bool {
-        guard state == .playing, !isPictureInPictureInProgress,
+        guard !isPictureInPictureInProgress,
               useStartedPlayback(url: url, headers: headers, mute: PlaybackMute(isMuted: true)) else { return false }
         #if os(iOS)
         pictureInPictureController?.canStartPictureInPictureAutomaticallyFromInline = false
