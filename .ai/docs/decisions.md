@@ -105,3 +105,4 @@ decision that supersedes an earlier one so readers can find the current rule and
 - [0097](decisions/0097-live-clocks-and-camera-detail-motion.md) Keep live readouts current, preserve play intent into recordings, and keep the sheet and live zoom transitions continuous.
 - [0098](decisions/0098-timeline-chrome-and-live-zoom-blur.md) Let retracting controls pass behind the system bars and blur live video outside its resting card.
 - [0099](decisions/0099-reuse-playing-previews-in-camera-detail.md) Carry the visible camera preview and its playback session between the wall and detail.
+- [0100](decisions/0100-camera-wall-glow-behind-previews.md) Draw the timeline panel's ambient glow behind the camera wall in both arrangements.

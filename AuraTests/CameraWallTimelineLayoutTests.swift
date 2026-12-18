@@ -1,4 +1,5 @@
 #if os(iOS)
+import SnapshotTesting
 import SwiftUI
 import Testing
 import UIKit
@@ -9,6 +10,30 @@ import TimelineDomain
 @Suite(.serialized)
 @MainActor
 struct CameraWallTimelineLayoutTests {
+    @Test func `given the expanded wide camera wall then bottom previews retain their colour`() async throws {
+        // given
+        let view = await timelineScreen(cameras: .success(snapshotCameras()), timeline: .success(quietTimelineFixture()))
+        let wall = AnyView(view.snapshotEnvironment().environment(\.colorScheme, .light))
+        let strategy = Snapshotting<AnyView, UIImage>.image(
+            drawHierarchyInKeyWindow: true,
+            layout: .device(config: .iPadPro11(.landscape)),
+            traits: UITraitCollection(userInterfaceStyle: .light)
+        )
+
+        // when
+        let screenshot = await withCheckedContinuation { continuation in
+            strategy.snapshot(wall).run { continuation.resume(returning: $0) }
+        }
+        let image = try #require(screenshot.cgImage)
+
+        // then
+        // Both offline tiles use the same opaque fill. Sample away from their labels and borders.
+        let leading = CGFloat(image.width) * 0.10
+        let upper = try green(at: CGPoint(x: leading, y: CGFloat(image.height) * 0.27), in: image)
+        let lower = try green(at: CGPoint(x: leading, y: CGFloat(image.height) * 0.55), in: image)
+        #expect(abs(upper - lower) <= 2)
+    }
+
     @Test func `given the expanded cameras timeline in its tab then the play button is fully visible`() async throws {
         // given
         let view = await timelineScreen(cameras: .success(snapshotCameras()), timeline: .success(quietTimelineFixture()))
