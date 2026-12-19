@@ -1,8 +1,9 @@
 #if os(iOS)
-import SnapshotTesting
 import SwiftUI
 import Testing
 import UIKit
+
+import SnapshotTesting
 
 import TimelineDomain
 @testable import TimelinePresentation
