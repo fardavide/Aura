@@ -33,6 +33,12 @@ The Cameras wall now keeps decoded previews within their tiles. A hosted test wi
 reproduced an 8.5-point overlap in the wide layout before the fix. The regression and all eight
 camera snapshot cases passed on iPhone 17 with iOS 27.0.
 
+The Cameras timeline glow now draws behind the camera wall in both arrangements. The new
+wide-layout pixel test reproduced a 27-level green-channel difference between identical tile
+fills before the fix. The regression and all Cameras timeline screenshot cases passed on
+iPhone 17 with iOS 27.0 after the affected references were refreshed. The macOS build and
+host package tests also passed.
+
 New server setups now prefill HTTP/1984 for live streaming on both routes. Saved
 settings remain unchanged, and each port remains editable independently. The user
 confirmed that entering 1984 restored playback after updating to 0.8.0.
