@@ -131,18 +131,20 @@ jobs:
           restore-keys: spm-${{ runner.os }}-
       - name: Resolve packages
         run: xcodebuild -resolvePackageDependencies -scheme Aura -clonedSourcePackagesDirPath SourcePackages
-      # Bind the test-owned iPhone 17 to the exact runtime and wait for first boot to finish.
-      - name: Prepare iOS 27 snapshot simulator
-        id: simulator
-        run: bash .github/scripts/prepare-snapshot-simulator.sh
+      # Compile without a running simulator; the concrete destination is only needed for execution.
       - name: Build snapshot tests
         run: |
           xcodebuild build-for-testing \
             -scheme Aura \
-            -destination 'platform=iOS Simulator,id=${{ steps.simulator.outputs.simulator_id }},OS=27.0' \
+            -destination 'generic/platform=iOS Simulator' \
             -jobs 4 \
             -derivedDataPath SnapshotBuild \
-            -clonedSourcePackagesDirPath SourcePackages
+            -clonedSourcePackagesDirPath SourcePackages \
+            ARCHS=arm64
+      # Bind the test-owned iPhone 17 to the exact runtime immediately before executing the shard.
+      - name: Prepare iOS 27 snapshot simulator
+        id: simulator
+        run: bash .github/scripts/prepare-snapshot-simulator.sh
       - name: Run and verify snapshot shard
         run: |
           bash .github/scripts/run-snapshot-shard.sh \

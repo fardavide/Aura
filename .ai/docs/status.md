@@ -39,6 +39,11 @@ fills before the fix. The regression and all Cameras timeline screenshot cases p
 iPhone 17 with iOS 27.0 after the affected references were refreshed. The macOS build and
 host package tests also passed.
 
+After hosted snapshot builds repeatedly timed out or lost their simulator destination, the
+snapshot jobs compile for a generic ARM64 simulator before preparing the pinned test device.
+Local verification on Xcode 27.3 and iOS 27.0 passed all 12 CI script tests and the complete
+100-test app-hosted inventory across both shards. Hosted verification still uses Xcode 27.0.
+
 New server setups now prefill HTTP/1984 for live streaming on both routes. Saved
 settings remain unchanged, and each port remains editable independently. The user
 confirmed that entering 1984 restored playback after updating to 0.8.0.
