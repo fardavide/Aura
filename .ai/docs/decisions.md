@@ -108,3 +108,4 @@ decision that supersedes an earlier one so readers can find the current rule and
 - [0100](decisions/0100-camera-wall-glow-behind-previews.md) Draw the timeline panel's ambient glow behind the camera wall in both arrangements.
 - [0101](decisions/0101-build-snapshots-before-booting-the-simulator.md) Compile snapshot test bundles without a running simulator and prepare the pinned device immediately before execution.
 - [0102](decisions/0102-trial-ios-27-2-for-hosted-snapshots.md) Trial the iOS 27.2 runtime to recover hosted snapshot execution and bound the test step.
+- [0103](decisions/0103-align-hosted-and-local-xcode.md) Align the hosted and local Xcode builds for snapshot verification.

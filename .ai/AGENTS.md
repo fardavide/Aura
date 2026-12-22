@@ -95,7 +95,7 @@ xcodebuild test  -scheme Aura -destination 'platform=iOS Simulator,name=iPhone 1
   `build-test` and `decisions.md`).
 - Build **one platform at a time with `-jobs` capped** — back-to-back parallel `xcodebuild` once
   exhausted the macOS per-user process limit (`fork: resource temporarily unavailable`).
-- **CI** (`.github/workflows/ci.yml`, GitHub-hosted `xcode-27`, pinned Xcode 27.0 build 27A266a)
+- **CI** (`.github/workflows/ci.yml`, GitHub-hosted `xcode-27`, pinned Xcode 27.3 build 27C47)
   runs on push/PR to `main`. Snapshots use iPhone 17 on iOS 27.2 build 24B8117; OS minimums stay unchanged. Snapshot
   baselines are re-recorded **locally**, never on CI. Xcode Cloud is **archive-only** — neither
   test suite can run there (see `decisions.md`).

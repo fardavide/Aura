@@ -1,6 +1,6 @@
 name: Select Xcode
 description: >
-  Activate Xcode 27.0 build 27A266a on the runner and reject a missing or different installation.
+  Activate Xcode 27.3 build 27C47 on the runner and reject a missing or different installation.
   The toolchain and snapshot references are migrated together. Requires checkout first.
 
 runs:

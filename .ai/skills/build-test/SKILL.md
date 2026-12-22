@@ -15,7 +15,7 @@ platforms — a change can compile on one and break the other.
 
 Run from the repo root. The scheme is `Aura`.
 
-Verify the already-selected toolchain with `xcodebuild -version`: Xcode 27.0 build 27A266a.
+Verify the already-selected toolchain with `xcodebuild -version`: Xcode 27.3 build 27C47.
 Snapshot references use an iPhone 17 host on iOS 27.2 build 24B8117. Use explicit runtime/device
 selection and wait for the test-owned simulator's boot status before capture. Do not switch
 the developer's Xcode selection automatically. The app still supports iOS 26 and macOS 26.5.

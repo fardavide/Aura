@@ -7,11 +7,34 @@ from pathlib import Path
 
 
 class TestSelectXcode(unittest.TestCase):
+    def test_given_pinned_xcode_when_selecting_then_activates_it(
+        self: TestSelectXcode,
+    ) -> None:
+        # given
+        scenario = self.Scenario(xcode_version="Xcode 27.3\nBuild version 27C47")
+        self.addCleanup(scenario.temporary_directory.cleanup)
+
+        # when
+        result = subprocess.run(
+            scenario.sut,
+            capture_output=True,
+            env=scenario.environment,
+            text=True,
+            timeout=10,
+        )
+
+        # then
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(
+            str(scenario.applications_directory / "Xcode_27.3.app"),
+            scenario.command_invocations.read_text(),
+        )
+
     def test_given_a_different_build_when_selecting_then_fails_with_the_expected_and_actual_build(
         self: TestSelectXcode,
     ) -> None:
         # given
-        scenario = self.Scenario(xcode_version="Xcode 27.0\nBuild version WRONG-BUILD")
+        scenario = self.Scenario(xcode_version="Xcode 27.3\nBuild version WRONG-BUILD")
         self.addCleanup(scenario.temporary_directory.cleanup)
 
         # when
@@ -25,7 +48,7 @@ class TestSelectXcode(unittest.TestCase):
 
         # then
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("27A266a", result.stdout + result.stderr)
+        self.assertIn("27C47", result.stdout + result.stderr)
         self.assertIn("WRONG-BUILD", result.stdout + result.stderr)
 
     def test_given_only_other_xcode_versions_when_selecting_then_fails_without_fallback(
@@ -47,7 +70,7 @@ class TestSelectXcode(unittest.TestCase):
         # then
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(
-            str(scenario.applications_directory / "Xcode_27.0.app"),
+            str(scenario.applications_directory / "Xcode_27.3.app"),
             result.stdout + result.stderr,
         )
         self.assertEqual(scenario.command_invocations.read_text(), "")
@@ -61,7 +84,7 @@ class TestSelectXcode(unittest.TestCase):
             fixture_directory = Path(self.temporary_directory.name)
             self.applications_directory = fixture_directory / "Applications"
             self.applications_directory.mkdir()
-            for app_name in ("Xcode_26.0.app", "Xcode_27.1.app"):
+            for app_name in ("Xcode_26.0.app", "Xcode_27.0.app", "Xcode_27.2.app"):
                 (
                     self.applications_directory
                     / app_name
@@ -69,7 +92,7 @@ class TestSelectXcode(unittest.TestCase):
                     / "Developer"
                 ).mkdir(parents=True)
             if xcode_version is not None:
-                (self.applications_directory / "Xcode_27.0.app").mkdir()
+                (self.applications_directory / "Xcode_27.3.app").mkdir()
 
             self.command_invocations = fixture_directory / "command-invocations.txt"
             self.command_invocations.write_text("")
