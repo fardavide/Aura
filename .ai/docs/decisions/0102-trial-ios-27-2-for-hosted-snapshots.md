@@ -9,5 +9,10 @@ Trial the preinstalled iOS 27.2 runtime (24B8117) on the same iPhone 17 with Xco
 build 27A266a. Limit each shard's execution step to 35 minutes to allow diagnostics to be
 collected before the job timeout. Both shard receipts and complete inventory verification
 remain required. Compare with the existing references first and record any necessary updates
-locally after inspecting actual rendering differences. The runtime change is still unverified
-on the hosted runners.
+locally after inspecting actual rendering differences.
+
+Both hosted shards executed their assigned inventories on iOS 27.2. The first local run on
+the exact simulator build reproduced the same 16 Settings screenshot differences seen in CI.
+The other 92 local tests passed, including the recording-player snapshot with an isolated
+glass color mismatch on CI. After refreshing the 16 repeatable Settings differences locally,
+all 100 app-hosted tests passed on iOS 27.2 build 24B8117.

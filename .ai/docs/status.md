@@ -45,9 +45,13 @@ Local verification on Xcode 27.3 and iOS 27.0 passed all 12 CI script tests and 
 100-test app-hosted inventory across both shards. Hosted verification still uses Xcode 27.0.
 
 The December 16 hosted runner image also stalls during test execution after a successful build
-and simulator boot. The snapshot jobs now trial iOS 27.2 (24B8117) with the existing Xcode pin,
+and simulator boot. The snapshot jobs now use iOS 27.2 (24B8117) with the existing Xcode pin,
 and bound test execution to 35 minutes so failure diagnostics can still be collected. The 12
-CI script tests pass locally. Hosted rendering and the reference images still need verification.
+CI script tests pass locally. Both hosted shards executed their complete inventories on iOS 27.2.
+The first local run on that runtime reproduced the same 16 Settings reference differences as
+the hosted Settings suite; the other 92 app-hosted test cases passed. The Settings menu now
+renders its Privacy Policy row, and the server form has small rendering differences. After
+re-recording only those 16 images, all 100 app-hosted tests passed on iPhone 17/iOS 27.2.
 
 New server setups now prefill HTTP/1984 for live streaming on both routes. Saved
 settings remain unchanged, and each port remains editable independently. The user
