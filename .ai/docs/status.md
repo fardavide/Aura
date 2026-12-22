@@ -44,6 +44,11 @@ snapshot jobs compile for a generic ARM64 simulator before preparing the pinned 
 Local verification on Xcode 27.3 and iOS 27.0 passed all 12 CI script tests and the complete
 100-test app-hosted inventory across both shards. Hosted verification still uses Xcode 27.0.
 
+The December 16 hosted runner image also stalls during test execution after a successful build
+and simulator boot. The snapshot jobs now trial iOS 27.2 (24B8117) with the existing Xcode pin,
+and bound test execution to 35 minutes so failure diagnostics can still be collected. The 12
+CI script tests pass locally. Hosted rendering and the reference images still need verification.
+
 New server setups now prefill HTTP/1984 for live streaming on both routes. Saved
 settings remain unchanged, and each port remains editable independently. The user
 confirmed that entering 1984 restored playback after updating to 0.8.0.

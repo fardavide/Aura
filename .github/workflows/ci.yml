@@ -146,6 +146,7 @@ jobs:
         id: simulator
         run: bash .github/scripts/prepare-snapshot-simulator.sh
       - name: Run and verify snapshot shard
+        timeout-minutes: 35
         run: |
           bash .github/scripts/run-snapshot-shard.sh \
             '${{ steps.simulator.outputs.simulator_id }}' \
