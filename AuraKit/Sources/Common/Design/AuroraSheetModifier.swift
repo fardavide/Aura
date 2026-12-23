@@ -34,8 +34,9 @@ public enum AuroraSheetEdge: Sendable {
 
 extension View {
     /// Omit the decorative grabber when the sheet supplies an interactive handle.
-    public func auroraSheet(edge: AuroraSheetEdge, showsGrabber: Bool = true) -> some View {
-        modifier(AuroraSheetModifier(edge: edge, showsGrabber: showsGrabber))
+    /// Omit the glow when the parent draws it behind adjacent content.
+    public func auroraSheet(edge: AuroraSheetEdge, showsGrabber: Bool = true, showsGlow: Bool = true) -> some View {
+        modifier(AuroraSheetModifier(edge: edge, showsGrabber: showsGrabber, showsGlow: showsGlow))
     }
 
     /// The presented-sheet variant for `RootView`'s `.sheet` — the system sheet owns the shape,
@@ -66,6 +67,7 @@ extension View {
 private struct AuroraSheetModifier: ViewModifier {
     let edge: AuroraSheetEdge
     let showsGrabber: Bool
+    let showsGlow: Bool
 
     // `ignoresSafeArea` does not reposition a view sized by its own content (or by an explicit
     // frame, as `.rail` has) — verified empirically: a fixed-height view with `.ignoresSafeArea()`
@@ -91,7 +93,11 @@ private struct AuroraSheetModifier: ViewModifier {
                 .fill(.clear)
                 .glassEffect(.regular.tint(.auroraSheetTint), in: shape)
                 .overlay { shape.strokeBorder(AuroraGradient.rim, lineWidth: 1) }
-                .background { AuroraGlow().padding(-30) }
+                .background {
+                    if showsGlow {
+                        AuroraGlow().padding(-30)
+                    }
+                }
                 .ignoresSafeArea(.container, edges: edge.flushEdge)
         }
     }

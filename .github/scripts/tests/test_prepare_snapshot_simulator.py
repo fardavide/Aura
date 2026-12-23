@@ -12,7 +12,7 @@ class TestPrepareSnapshotSimulator(unittest.TestCase):
     ) -> None:
         # given
         scenario = self.Scenario(
-            runtime_json='{"runtimes":[{"identifier":"com.apple.CoreSimulator.SimRuntime.iOS-27-0","version":"27.0","buildversion":"24A434","isAvailable":true}]}'
+            runtime_json='{"runtimes":[{"identifier":"com.apple.CoreSimulator.SimRuntime.iOS-27-2","version":"27.2","buildversion":"24B8117","isAvailable":true}]}'
         )
         self.addCleanup(scenario.temporary_directory.cleanup)
 
@@ -35,13 +35,13 @@ class TestPrepareSnapshotSimulator(unittest.TestCase):
             scenario.command_invocations.read_text().splitlines(),
             [
                 "simctl list runtimes --json",
-                "simctl create Aura-Snapshots com.apple.CoreSimulator.SimDeviceType.iPhone-17 com.apple.CoreSimulator.SimRuntime.iOS-27-0",
+                "simctl create Aura-Snapshots com.apple.CoreSimulator.SimDeviceType.iPhone-17 com.apple.CoreSimulator.SimRuntime.iOS-27-2",
                 "simctl boot TEST-OWNED-DEVICE",
                 "simctl bootstatus TEST-OWNED-DEVICE -b",
             ],
         )
 
-    def test_given_only_a_newer_runtime_when_preparing_then_fails_without_creating_a_device(
+    def test_given_only_the_previous_runtime_when_preparing_then_fails_without_creating_a_device(
         self: TestPrepareSnapshotSimulator,
     ) -> None:
         # given
@@ -59,7 +59,7 @@ class TestPrepareSnapshotSimulator(unittest.TestCase):
 
         # then
         self.assertNotEqual(result.returncode, 0)
-        self.assertIn("iOS 27.0 build 24A434", result.stdout + result.stderr)
+        self.assertIn("iOS 27.2 build 24B8117", result.stdout + result.stderr)
         self.assertEqual(
             scenario.command_invocations.read_text().splitlines(),
             ["simctl list runtimes --json"],
@@ -68,7 +68,7 @@ class TestPrepareSnapshotSimulator(unittest.TestCase):
     class Scenario:
         def __init__(
             self: TestPrepareSnapshotSimulator.Scenario,
-            runtime_json: str = '{"runtimes":[{"identifier":"com.apple.CoreSimulator.SimRuntime.iOS-27-1","version":"27.1","buildversion":"24B999","isAvailable":true}]}',
+            runtime_json: str = '{"runtimes":[{"identifier":"com.apple.CoreSimulator.SimRuntime.iOS-27-0","version":"27.0","buildversion":"24A434","isAvailable":true}]}',
         ) -> None:
             self.temporary_directory = tempfile.TemporaryDirectory()
             fixture_directory = Path(self.temporary_directory.name)

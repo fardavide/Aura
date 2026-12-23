@@ -33,6 +33,31 @@ The Cameras wall now keeps decoded previews within their tiles. A hosted test wi
 reproduced an 8.5-point overlap in the wide layout before the fix. The regression and all eight
 camera snapshot cases passed on iPhone 17 with iOS 27.0.
 
+The Cameras timeline glow now draws behind the camera wall in both arrangements. The new
+wide-layout pixel test reproduced a 27-level green-channel difference between identical tile
+fills before the fix. The regression and all Cameras timeline screenshot cases passed on
+iPhone 17 with iOS 27.0 after the affected references were refreshed. The macOS build and
+host package tests also passed.
+
+After hosted snapshot builds repeatedly timed out or lost their simulator destination, the
+snapshot jobs compile for a generic ARM64 simulator before preparing the pinned test device.
+Local verification on Xcode 27.3 and iOS 27.0 passed all 12 CI script tests and the complete
+100-test app-hosted inventory across both shards. Hosted verification then used Xcode 27.0.
+
+The December 16 hosted runner image also stalls during test execution after a successful build
+and simulator boot. The snapshot jobs now use iOS 27.2 (24B8117) with the existing Xcode pin,
+and bound test execution to 35 minutes so failure diagnostics can still be collected. The 12
+CI script tests pass locally. Both hosted shards executed their complete inventories on iOS 27.2.
+The first local run on that runtime reproduced the same 16 Settings reference differences as
+the hosted Settings suite; the other 92 app-hosted test cases passed. The Settings menu now
+renders its Privacy Policy row, and the server form has small rendering differences. After
+re-recording only those 16 images, all 100 app-hosted tests passed on iPhone 17/iOS 27.2.
+
+The hosted Settings shard and unit tests passed on the updated references. The other shard
+still reported isolated glass differences across successive runs; re-recording the three
+affected recording-player references locally produced identical files. CI now selects the
+same Xcode 27.3 build 27C47 used locally so further hosted verification has matching toolchains.
+
 New server setups now prefill HTTP/1984 for live streaming on both routes. Saved
 settings remain unchanged, and each port remains editable independently. The user
 confirmed that entering 1984 restored playback after updating to 0.8.0.

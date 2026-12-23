@@ -6,7 +6,7 @@ if [[ $# != 4 || ( "$2" != 0 && "$2" != 1 ) ]]; then
   exit 2
 fi
 
-destination="platform=iOS Simulator,id=$1,OS=27.0"
+destination="platform=iOS Simulator,id=$1,OS=27.2"
 shard="$2"
 test_run=( "$3"/*.xctestrun )
 output="$4"

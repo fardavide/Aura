@@ -15,8 +15,8 @@ platforms — a change can compile on one and break the other.
 
 Run from the repo root. The scheme is `Aura`.
 
-Verify the already-selected toolchain with `xcodebuild -version`: Xcode 27.0 build 27A266a.
-Snapshot references use an iPhone 17 host on iOS 27.0 build 24A434. Use explicit runtime/device
+Verify the already-selected toolchain with `xcodebuild -version`: Xcode 27.3 build 27C47.
+Snapshot references use an iPhone 17 host on iOS 27.2 build 24B8117. Use explicit runtime/device
 selection and wait for the test-owned simulator's boot status before capture. Do not switch
 the developer's Xcode selection automatically. The app still supports iOS 26 and macOS 26.5.
 
@@ -38,7 +38,7 @@ xcodebuild build -scheme Aura -destination 'generic/platform=macOS' -quiet
 ### Test (Swift Testing suite)
 
 ```bash
-xcodebuild test -scheme Aura -destination 'platform=iOS Simulator,name=iPhone 17,OS=27.0'
+xcodebuild test -scheme Aura -destination 'platform=iOS Simulator,name=iPhone 17,OS=27.2'
 xcodebuild test -scheme Aura -destination 'platform=macOS'
 ```
 
@@ -50,7 +50,7 @@ directory** (Xcode Cloud can't run them at all — it resolves schemes through t
 see `.ai/docs/decisions.md`):
 
 ```bash
-cd AuraKit && xcodebuild test -scheme AuraKitTests -destination 'platform=iOS Simulator,name=iPhone 17,OS=27.0'
+cd AuraKit && xcodebuild test -scheme AuraKitTests -destination 'platform=iOS Simulator,name=iPhone 17,OS=27.2'
 ```
 
 Do **not** run package test targets through the app project's container (repo root, `Aura` scheme
@@ -65,7 +65,7 @@ target (they need a real host window — see `.ai/docs/decisions.md`). They run 
 one sim run renders every config. macOS is intentionally excluded (AppKit can't capture glass faithfully).
 
 ```bash
-xcodebuild test -scheme Aura -destination 'platform=iOS Simulator,name=iPhone 17,OS=27.0' \
+xcodebuild test -scheme Aura -destination 'platform=iOS Simulator,name=iPhone 17,OS=27.2' \
   -only-testing:AuraTests/TimelineScreenSnapshotTests
 ```
 

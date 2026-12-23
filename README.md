@@ -43,6 +43,10 @@ CI builds both platforms and runs the tests on every push/PR to `main`.
 
 ## Changelog
 
+### 1.1.2 — 2026-12-18
+
+- **Camera previews.** The background glow stays behind the camera wall, preserving the original colours of your footage.
+
 ### 1.1.1 — 2026-12-13
 
 - **Camera transitions.** Connecting cameras carry their still into detail while video loads. Paused cameras carry the same frozen frame into detail and back.

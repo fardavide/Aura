@@ -226,9 +226,10 @@ public struct TimelineScreenView: View {
         } else {
             disclosure == .collapsed ? 0 : nil
         }
+        let bottomInset = TimelineDisclosureHandle.bottomHeight + (visibleHeight ?? 180)
         return GeometryReader { proxy in
             ZStack(alignment: .bottom) {
-                grid(cameras: cameras, bottomInset: TimelineDisclosureHandle.bottomHeight + (visibleHeight ?? 180))
+                grid(cameras: cameras, bottomInset: bottomInset)
                 VStack(spacing: 0) {
                     TimelineDisclosureHandle(
                         edge: .bottom, controlsExtent: cardHeight ?? 0, identifier: "camera-wall-timeline-disclosure",
@@ -251,7 +252,17 @@ public struct TimelineScreenView: View {
                 .modifier(TimelineDisclosureBackgroundDrag(
                     edge: .bottom, controlsExtent: cardHeight ?? 0, disclosure: $disclosure, drag: $disclosureDrag
                 ))
-                .auroraSheet(edge: .bottom, showsGrabber: false)
+                .auroraSheet(edge: .bottom, showsGrabber: false, showsGlow: false)
+            }
+            .background(alignment: .bottom) {
+                // The glow extends above the sheet, so it must sit behind the camera wall.
+                Color.clear
+                    .frame(height: bottomInset)
+                    .background(alignment: .top) {
+                        AuroraGlow().padding(-30)
+                            .ignoresSafeArea(.container, edges: .bottom)
+                    }
+                    .allowsHitTesting(false)
             }
         }
     }
@@ -312,7 +323,16 @@ public struct TimelineScreenView: View {
                     .modifier(TimelineDisclosureBackgroundDrag(
                         edge: .trailing, controlsExtent: cardWidth, disclosure: $disclosure, drag: $disclosureDrag
                     ))
-                    .auroraSheet(edge: .trailing, showsGrabber: false)
+                    .auroraSheet(edge: .trailing, showsGrabber: false, showsGlow: false)
+                }
+                .background(alignment: .trailing) {
+                    Color.clear
+                        .frame(width: TimelineDisclosureHandle.size + visibleWidth)
+                        .background(alignment: .leading) {
+                            AuroraGlow().padding(-30)
+                                .ignoresSafeArea(.container, edges: .trailing)
+                        }
+                        .allowsHitTesting(false)
                 }
             }
         }
